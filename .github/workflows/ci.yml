@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    name: Build Project (Import Check)
+    name: Test Games
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
@@ -14,5 +14,5 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Import Resources
-        run: godot --headless --path workspace --editor --quit
+      - name: Run Tests
+        run: scripts/run-tests.sh

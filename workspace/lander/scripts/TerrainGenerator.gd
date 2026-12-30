@@ -1,5 +1,8 @@
 class_name TerrainGenerator
 
+# Cliffs never rise above this fraction of the height: the ship spawns over them.
+const MAX_CLIFF_TOP = 0.35
+
 # Generates a terrain profile with a guaranteed flat landing platform.
 # The terrain shape is determined by the given seed.
 # Returns a Dictionary containing two PackedVector2Arrays:
@@ -38,7 +41,7 @@ func generate_terrain(seed: int, viewport_size: Vector2, level: int = 1) -> Dict
 		x = min(x, platform_start_x)
 		var new_y = y + rng.randf_range(-current_variation, current_variation)
 		# Clamp Y to prevent it from going off-screen
-		new_y = clamp(new_y, viewport_size.y * 0.2, viewport_size.y - 20)
+		new_y = clamp(new_y, viewport_size.y * MAX_CLIFF_TOP, viewport_size.y - 20)
 		terrain_points.append(Vector2(x, new_y))
 		y = new_y
 	
@@ -60,7 +63,7 @@ func generate_terrain(seed: int, viewport_size: Vector2, level: int = 1) -> Dict
 		x = min(x, viewport_size.x)
 		var new_y = y + rng.randf_range(-current_variation, current_variation)
 		# Clamp Y to prevent it from going off-screen
-		new_y = clamp(new_y, viewport_size.y * 0.2, viewport_size.y - 20)
+		new_y = clamp(new_y, viewport_size.y * MAX_CLIFF_TOP, viewport_size.y - 20)
 		terrain_points.append(Vector2(x, new_y))
 		y = new_y
 

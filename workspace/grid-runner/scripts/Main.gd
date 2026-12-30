@@ -61,7 +61,7 @@ func _build_ui():
 	score_label.position = Vector2(24, 18)
 	hud.add_child(score_label)
 
-	var back = _make_button("← Menu", Vector2(140, 44), Vector2(0, 0))
+	var back = _make_button("Menu", Vector2(140, 44), Vector2(0, 0))
 	back.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	back.position = Vector2(-156, 18)
 	back.pressed.connect(_on_menu)

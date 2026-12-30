@@ -5,15 +5,14 @@ enum LandingResult {
 	CRASH = 1
 }
 
+const MAX_SPEED = 150.0
+const MAX_ANGLE = 30.0  # degrees
+
 # Pure function: classify landing based on velocity, angle, and platform contact.
 # Returns LandingResult.SUCCESS or LandingResult.CRASH.
 static func classify_landing(speed: float, angle: float, on_pad: bool) -> int:
-	# Thresholds
-	var max_speed = 150.0
-	var max_angle = 30.0  # degrees
-	
 	# Must be on platform AND under speed/angle limits
-	if on_pad and speed <= max_speed and abs(angle) <= max_angle:
+	if on_pad and speed <= MAX_SPEED and abs(angle) <= MAX_ANGLE:
 		return LandingResult.SUCCESS
 	else:
 		return LandingResult.CRASH

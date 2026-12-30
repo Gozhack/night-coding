@@ -24,6 +24,10 @@ jobs:
           mv templates/* ~/.local/share/godot/export_templates/4.3.stable/
           rm -f Godot_v4.3-stable_export_templates.tpz
 
+      # Si un juego está roto, no se publica nada.
+      - name: Run Tests
+        run: scripts/run-tests.sh
+
       - name: Export Games
         shell: bash
         run: |
@@ -38,6 +42,10 @@ jobs:
             godot --headless --path "$GITHUB_WORKSPACE/$dir" --quit 2>&1 | tail -5 || true
             # Exporta el preset Web con ruta ABSOLUTA
             godot --headless --path "$GITHUB_WORKSPACE/$dir" --export-release "Web" "$GITHUB_WORKSPACE/build/web/$game/index.html"
+            # Godot puede salir con 0 sin haber exportado
+            for ext in html js wasm pck; do
+              [ -s "build/web/$game/index.$ext" ] || { echo "::error::$game no generó index.$ext"; exit 1; }
+            done
             echo "::endgroup::"
           done
           echo "=== Juegos exportados ==="; ls -R build/web
