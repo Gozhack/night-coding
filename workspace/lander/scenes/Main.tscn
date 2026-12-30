@@ -14,7 +14,8 @@ script = ExtResource("1_v4bsr")
 color = Color(0.25098, 0.25098, 0.25098, 1)
 
 [node name="PlatformLine" type="Line2D" parent="Terrain"]
-width = 5.0
+z_index = 1
+width = 8.0
 default_color = Color(0, 1, 0, 1)
 
 [node name="Ship" type="CharacterBody2D" parent="."]

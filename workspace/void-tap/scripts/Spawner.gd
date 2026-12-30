@@ -23,8 +23,10 @@ func _ready():
 
 func _on_level_up(level):
 	# Faster spawning as the level rises (Level 1: 1.0s, Level 5: ~0.66s).
-	var new_rate = base_spawn_rate * pow(0.9, level - 1)
-	spawn_timer.wait_time = max(0.2, new_rate)
+	# En pantallas angostas caen menos por segundo: hay menos espacio para esquivar.
+	var width = get_viewport().get_visible_rect().size.x
+	var narrow = clamp(1152.0 / width, 1.0, 1.4)
+	spawn_timer.wait_time = max(0.28, base_spawn_rate * pow(0.9, level - 1)) * narrow
 	if VoidGameManager and VoidGameManager.is_playing:
 		spawn_timer.start()
 
@@ -43,7 +45,12 @@ func _on_spawn_timer_timeout():
 		return
 	var obstacle = obstacle_scene.instantiate()
 	var vw = get_viewport().get_visible_rect().size.x
-	obstacle.position = Vector2(randf_range(50.0, vw - 50.0), -50.0)
+	var x = randf_range(30.0, vw - 30.0)
+	# 1 de cada 4 cae sobre el jugador: quedarse en una esquina ya no es un refugio.
+	var player = get_tree().get_first_node_in_group("player")
+	if player and randf() < 0.25:
+		x = player.position.x
+	obstacle.position = Vector2(x, -50.0)
 	get_parent().add_child(obstacle)
 
 func _on_orb_timer_timeout():

@@ -1,62 +1,44 @@
 extends Node
 
-# Grid-Runner GameManager: reach-the-goal arcade.
-# Score = goals reached. Difficulty (hazard count) ramps in Main.
+# Grid-Runner: puntuación (celdas recogidas), vidas y récord.
 
-const CELL := 64
-const MIN_X := 128
-const MAX_X := 1024
-const MIN_Y := 128
-const MAX_Y := 512
+const START_LIVES = 3
 
-signal player_died
-signal score_updated(score)
-signal goal_reached(world_pos)
-
-var is_playing: bool = false
+var save_path = "user://gridrunner_highscore.save"  # los tests usan otro archivo
 var score: int = 0
+var lives: int = START_LIVES
 var high_score: int = 0
-
-const SAVE_PATH = "user://gridrunner_highscore.save"
+var is_new_best: bool = false
 
 func _ready():
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_high_score()
 
 func start_game():
 	score = 0
-	is_playing = true
-	get_tree().paused = false
-	score_updated.emit(0)
+	lives = START_LIVES
+	is_new_best = false
 
-func reach_goal(world_pos: Vector2):
-	if not is_playing:
-		return
+func collect():
 	score += 1
-	score_updated.emit(score)
-	if AudioManager:
-		AudioManager.play_goal()
-	goal_reached.emit(world_pos)
 
-func game_over():
-	if not is_playing:
-		return
-	is_playing = false
-	if AudioManager:
-		AudioManager.play_death()
+# Quita una vida; devuelve true si era la última.
+func lose_life() -> bool:
+	lives -= 1
+	if lives > 0:
+		return false
 	if score > high_score:
 		high_score = score
+		is_new_best = true
 		save_high_score()
-	player_died.emit()
-	get_tree().paused = true
+	return true
 
 func save_high_score():
-	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file = FileAccess.open(save_path, FileAccess.WRITE)
 	if file:
 		file.store_32(high_score)
 
 func load_high_score():
-	if FileAccess.file_exists(SAVE_PATH):
-		var file = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if FileAccess.file_exists(save_path):
+		var file = FileAccess.open(save_path, FileAccess.READ)
 		if file:
 			high_score = file.get_32()

@@ -16,10 +16,10 @@ var high_score: int = 0
 var difficulty_level: int = 1
 var _last_tick: int = 0
 
-const SAVE_PATH = "user://voidtap_highscore.save"
+var is_new_best: bool = false
+var save_path = "user://voidtap_highscore.save"  # los tests usan otro archivo
 
 func _ready():
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_high_score()
 
 func score() -> int:
@@ -30,13 +30,13 @@ func start_game():
 	bonus_points = 0
 	difficulty_level = 1
 	_last_tick = 0
+	is_new_best = false
 	is_playing = true
-	get_tree().paused = false
 	score_updated.emit(0, high_score)
 	level_up.emit(1)
 
 func _process(delta):
-	if is_playing and not get_tree().paused:
+	if is_playing:
 		survival_time += delta
 		score_updated.emit(score(), high_score)
 
@@ -58,8 +58,11 @@ func add_points(p: int, world_pos: Vector2, kind: String = "collect"):
 		return
 	bonus_points += p
 	score_updated.emit(score(), high_score)
-	if AudioManager and kind == "collect":
-		AudioManager.play_collect()
+	if AudioManager:
+		if kind == "collect":
+			AudioManager.play_collect()
+		elif kind == "near_miss":
+			AudioManager.play_near_miss()
 	effect.emit(kind, world_pos)
 
 # Shield pickup: no points, just SFX + effect (the shield state lives on the Player).
@@ -80,17 +83,18 @@ func game_over():
 		AudioManager.play_death()
 	if score() > high_score:
 		high_score = score()
+		is_new_best = true
 		save_high_score()
+	# Sin pausar el árbol: así suenan y se ven el choque y el temblor.
 	player_died.emit()
-	get_tree().paused = true
 
 func save_high_score():
-	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file = FileAccess.open(save_path, FileAccess.WRITE)
 	if file:
 		file.store_32(high_score)
 
 func load_high_score():
-	if FileAccess.file_exists(SAVE_PATH):
-		var file = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if FileAccess.file_exists(save_path):
+		var file = FileAccess.open(save_path, FileAccess.READ)
 		if file:
 			high_score = file.get_32()

@@ -9,12 +9,13 @@ var thrust_intensity: float = 0.0
 var thrust_phase: float = 0.0
 
 func _ready():
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	audio_player = AudioStreamPlayer.new()
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = sample_rate
-	stream.buffer_length = 0.2
+	stream.buffer_length = 0.7
 	audio_player.stream = stream
+	# El sonido se genera al vuelo: en web no puede reproducirse como muestra.
+	audio_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(audio_player)
 
 func resume_audio():
@@ -41,7 +42,9 @@ func _generate_thrust_sound():
 		return
 		
 	# Fill buffer in small chunks
-	var frames = min(int(0.05 * sample_rate), frames_available)
+	# Solo ~0.1 s por delante, para que el motor calle al soltar.
+	var queued = int(0.7 * sample_rate) - frames_available
+	var frames = clamp(int(0.1 * sample_rate) - queued, 0, frames_available)
 	var freq = 60.0 + (thrust_intensity * 40.0) # Rumble frequency rises slightly
 	var increment = freq / sample_rate
 	

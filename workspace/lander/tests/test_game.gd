@@ -19,7 +19,7 @@ func _initialize() -> void:
 	root.add_child(game)
 	await process_frame
 	check(game.state == game.State.START, "abre en la pantalla de inicio")
-	check(game.hud.start_panel.visible, "se ve la pantalla de inicio")
+	check(game.screens.mode == game.screens.Mode.START, "se ve la pantalla de inicio")
 	game.set_physics_process(false)  # desde aquí el test lleva el tiempo
 
 	await test_terrain_stays_put()
@@ -125,17 +125,25 @@ func test_result_flow() -> void:
 	check(game.total_score == 1500, "combustible lleno y bonus suman 1500, dio %d" % game.total_score)
 	check(game.high_score == 1500 and FileAccess.file_exists(SAVE), "guarda el récord")
 	game._show_result_screen()
-	check(game.result_screen.next_level_button.visible, "al ganar se ofrece el siguiente nivel")
-	game.result_screen.next_level_button.pressed.emit()
+	check(game.screens.buttons.get_child(0).text == "SIGUIENTE NIVEL", "al ganar se ofrece el siguiente nivel")
+	game.screens.buttons.get_child(0).pressed.emit()
 	check(game.level == 2 and game.state == game.State.PLAYING, "pasa al nivel 2")
 	check(game.total_score == 1500, "conserva la puntuación")
 
 	game.landing_result = Classifier.LandingResult.CRASH
 	game._show_result_screen()
-	check(not game.result_screen.next_level_button.visible, "al chocar no hay siguiente nivel")
-	check("NEW BEST: 1500" in game.result_screen.stats_label.text, "anuncia el récord nuevo")
-	game.result_screen.restart_button.pressed.emit()
+	check(game.screens.buttons.get_child(0).text == "REINTENTAR", "al chocar no hay siguiente nivel")
+	check("NUEVO RÉCORD" in game.screens.body_label.text, "anuncia el récord nuevo")
+	game.screens.buttons.get_child(0).pressed.emit()
 	check(game.level == 1 and game.total_score == 0, "reiniciar vuelve al nivel 1 con 0 puntos")
 	game.landing_result = Classifier.LandingResult.CRASH
 	game._show_result_screen()
-	check(not "NEW BEST" in game.result_screen.stats_label.text, "sin récord nuevo no lo anuncia")
+	check(not "NUEVO RÉCORD" in game.screens.body_label.text, "sin récord nuevo no lo anuncia")
+
+	game.start_game()
+	game.screens.toggle_pause()
+	check(paused, "se puede pausar")
+	var names = game.screens.buttons.get_children().map(func(b): return b.text)
+	check(names == ["CONTINUAR", "REINICIAR", "SALIR"], "la pausa permite continuar, reiniciar y salir")
+	game.screens.show_play()
+	check(not paused, "continuar reanuda")

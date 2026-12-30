@@ -1,13 +1,9 @@
 extends CanvasLayer
 
-# HUD, pantalla de inicio y controles táctiles. Se dibuja en coordenadas de pantalla,
+# Indicadores y controles táctiles. Se dibuja en coordenadas de pantalla,
 # separado del mundo, y se reacomoda cuando cambia el tamaño de la ventana.
 
-signal play_requested
-signal menu_requested
-
 const LandingClassifier = preload("res://scripts/LandingClassifier.gd")
-const PORTRAIT_SCALE = 1.8  # en vertical el lienzo se ve mucho más chico
 
 var touches = {}  # índice de dedo -> posición
 var zones = {}    # "left" | "right" | "thrust" -> Rect2
@@ -21,9 +17,6 @@ var fuel_label: Label
 var speed_label: Label
 var level_label: Label
 var score_label: Label
-var menu_button: Button
-var start_panel: Control
-var start_box: VBoxContainer
 
 func _ready():
 	touch_visible = DisplayServer.is_touchscreen_available()
@@ -56,63 +49,22 @@ func _build():
 		panel.add_child(arrow)
 		zone_panels[key] = panel
 
-	start_panel = _full_rect(Control.new())
-	add_child(start_panel)
-	var dim = _full_rect(ColorRect.new())
-	dim.color = Color(0, 0, 0, 0.65)
-	start_panel.add_child(dim)
-	start_box = VBoxContainer.new()
-	start_box.add_theme_constant_override("separation", 24)
-	start_panel.add_child(start_box)
-	var title = _label(start_box)
-	title.text = "LANDER"
-	title.name = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.modulate = Color("#38bdf8")
-	var help = _label(start_box)
-	help.name = "Help"
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.text = "Aterriza despacio en la plataforma VERDE\nTeclado: flechas o A / D, y W o espacio para frenar\nTeléfono: botones en pantalla\nCuida el combustible"
-	var play = Button.new()
-	play.name = "Play"
-	play.text = "START"
-	play.focus_mode = Control.FOCUS_NONE
-	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play.pressed.connect(func(): play_requested.emit())
-	start_box.add_child(play)
-
-	# Al final, para quedar por encima de la pantalla de inicio.
-	menu_button = Button.new()
-	menu_button.text = "Menu"
-	menu_button.focus_mode = Control.FOCUS_NONE
-	menu_button.pressed.connect(func(): menu_requested.emit())
-	add_child(menu_button)
-
-func ui_scale() -> float:
-	var size = get_viewport().get_visible_rect().size
-	return PORTRAIT_SCALE if size.y > size.x else 1.0
-
 func layout():
 	var size = get_viewport().get_visible_rect().size
-	var u = ui_scale()
-	var m = 16.0 * u
+	var m = 16.0
 
 	fuel_back.position = Vector2(m, m)
-	fuel_back.size = Vector2(160, 18) * u
+	fuel_back.size = Vector2(160, 18)
 	fuel_fill.position = fuel_back.position
 	fuel_fill.size.y = fuel_back.size.y
 	for item in [[fuel_label, 38], [speed_label, 62], [level_label, 86]]:
-		_font(item[0], 18 * u)
-		item[0].position = Vector2(m, item[1] * u)
-	_font(score_label, 22 * u)
-	score_label.size = Vector2(300 * u, 60 * u)
-	score_label.position = Vector2((size.x - 300 * u) / 2.0, m)
+		_font(item[0], 18)
+		item[0].position = Vector2(m, item[1])
+	_font(score_label, 22)
+	score_label.size = Vector2(300, 60)
+	score_label.position = Vector2((size.x - 300) / 2.0, m)
 
-	_font(menu_button, 18 * u)
-	menu_button.size = Vector2(110, 44) * u
-	menu_button.position = Vector2(size.x - 110 * u - m, m)
-
-	var s = 120.0 * u
+	var s = 120.0
 	var y = size.y - s - m
 	zones = {
 		"left": Rect2(m, y, s, s),
@@ -130,34 +82,19 @@ func layout():
 		arrow.polygon = PackedVector2Array([Vector2(0, -0.22) * s, Vector2(0.22, 0.18) * s, Vector2(-0.22, 0.18) * s])
 	_refresh_zones()
 
-	_font(start_box.get_node("Title"), 72 * u)
-	_font(start_box.get_node("Help"), 22 * u)
-	var play = start_box.get_node("Play")
-	_font(play, 28 * u)
-	play.custom_minimum_size = Vector2(240, 76) * u
-	start_box.reset_size()
-	start_box.size = start_box.get_combined_minimum_size()
-	start_box.position = (size - start_box.size) / 2.0
-
-func show_start():
-	start_panel.visible = true
-	play_hud.visible = false
-	clear_touches()
-
-func show_play():
-	start_panel.visible = false
-	play_hud.visible = true
+func show_play(visible_now: bool):
+	play_hud.visible = visible_now
 	clear_touches()
 
 func update_values(ship, level: int, score: int, best: int):
 	var ratio = ship.fuel / ship.max_fuel
 	fuel_fill.size.x = fuel_back.size.x * ratio
 	fuel_fill.color = Color.GREEN if ratio > 0.2 else Color.RED
-	fuel_label.text = "FUEL: %.0f%%" % (ratio * 100.0)
-	speed_label.text = "V: %.0f px/s" % abs(ship.velocity.y)
+	fuel_label.text = "COMBUSTIBLE: %.0f%%" % (ratio * 100.0)
+	speed_label.text = "VELOCIDAD: %.0f" % abs(ship.velocity.y)
 	speed_label.modulate = Color.GREEN if abs(ship.velocity.y) <= LandingClassifier.MAX_SPEED else Color.ORANGE_RED
-	level_label.text = "LEVEL: %d" % level
-	score_label.text = "SCORE: %d\nBEST: %d" % [score, best]
+	level_label.text = "NIVEL: %d" % level
+	score_label.text = "PUNTOS: %d\nRÉCORD: %d" % [score, best]
 
 # ---------- Táctil ----------
 

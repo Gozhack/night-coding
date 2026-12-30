@@ -7,7 +7,8 @@ const LandingClassifier = preload("res://scripts/LandingClassifier.gd")
 const TerrainGenerator = preload("res://scripts/TerrainGenerator.gd")
 const AudioManager = preload("res://scripts/AudioManager.gd")
 const Hud = preload("res://scripts/Hud.gd")
-const ResultScreen = preload("res://scenes/ResultScreen.tscn")
+const Screens = preload("res://scripts/Screens.gd")
+const HELP = "Aterriza despacio en la plataforma VERDE, con la velocidad en verde.\nTeclado: A / D o flechas para moverte, W o espacio para frenar.\nTeléfono: botones en pantalla. Cuida el combustible."
 
 enum State { START, PLAYING, LANDED, RESULT }
 
@@ -29,11 +30,12 @@ var platform_points = PackedVector2Array()
 var landing_result = -1
 var landing_speed = 0.0
 var level_points = 0
+var landed_on_platform = false
 var result_timer = 0.0
 
 var audio_manager: Node
 var hud: CanvasLayer
-var result_screen: CanvasLayer = null
+var screens: CanvasLayer
 
 @onready var ship: CharacterBody2D = $Ship
 @onready var terrain_collision: CollisionPolygon2D = $Terrain/CollisionPolygon2D
@@ -46,12 +48,13 @@ func _ready():
 	add_child(audio_manager)
 	hud = Hud.new()
 	add_child(hud)
-	hud.play_requested.connect(start_game)
-	hud.menu_requested.connect(go_to_menu)
+	hud.show_play(false)
+	screens = Screens.new()
+	screens.setup("LANDER", Color("#38bdf8"), HELP, start_game)
+	add_child(screens)
 	get_viewport().size_changed.connect(_fit_camera)
 	load_high_score()
 	build_level()
-	hud.show_start()
 
 # ---------- Partida y niveles ----------
 
@@ -66,12 +69,10 @@ func next_level():
 	start_level()
 
 func start_level(terrain_seed: int = -1):
-	if result_screen:
-		result_screen.queue_free()
-		result_screen = null
 	build_level(terrain_seed)
 	state = State.PLAYING
-	hud.show_play()
+	screens.show_play()
+	hud.show_play(true)
 
 func build_level(terrain_seed: int = -1):
 	if terrain_seed < 0:
@@ -105,7 +106,6 @@ func _fit_camera():
 	var view = get_viewport_rect().size
 	camera.position = world_size / 2.0
 	camera.zoom = Vector2.ONE * min(view.x / world_size.x, view.y / world_size.y)
-	_fit_result_screen()
 
 # ---------- Bucle ----------
 
@@ -137,6 +137,7 @@ func _land(collision: KinematicCollision2D):
 		and ship.position.x >= platform_points[0].x \
 		and ship.position.x <= platform_points[1].x \
 		and abs(collision.get_position().y - platform_points[0].y) < 3.0
+	landed_on_platform = on_platform
 	landing_speed = abs(ship.velocity.y)
 	landing_result = LandingClassifier.classify_landing(landing_speed, rad_to_deg(ship.rotation), on_platform)
 
@@ -161,21 +162,22 @@ func _land(collision: KinematicCollision2D):
 
 func _show_result_screen():
 	state = State.RESULT
-	result_screen = ResultScreen.instantiate()
-	add_child(result_screen)
+	hud.show_play(false)
 	if landing_result == LandingClassifier.LandingResult.SUCCESS:
-		var bonus = SOFT_LANDING_BONUS if landing_speed < SOFT_LANDING_SPEED else 0
-		result_screen.setup_success(level, level_points - bonus, bonus, total_score)
+		var body = "Combustible: %d puntos\n" % (int(ship.fuel * 10))
+		if landing_speed < SOFT_LANDING_SPEED:
+			body += "Aterrizaje suave: +%d\n" % SOFT_LANDING_BONUS
+		body += "Total: %d" % total_score
+		screens.show_over("¡ATERRIZASTE!", Color("#22ff88"), body, "SIGUIENTE NIVEL", next_level)
 	else:
-		result_screen.setup_crash(level, total_score, high_score, is_new_best)
-	result_screen.restart_requested.connect(start_game)
-	result_screen.menu_requested.connect(go_to_menu)
-	result_screen.next_level_requested.connect(next_level)
-	_fit_result_screen()
+		var best = "¡NUEVO RÉCORD!" if is_new_best else "Récord: %d" % high_score
+		screens.show_over("CHOQUE", Color("#ef4444"), "%s\nNivel %d    Puntos: %d\n%s" % [
+			_crash_reason(), level, total_score, best])
 
-func _fit_result_screen():
-	if result_screen and hud:
-		result_screen.fit(get_viewport_rect().size, hud.ui_scale())
+func _crash_reason() -> String:
+	if not landed_on_platform:
+		return "Tocaste fuera de la plataforma"
+	return "Ibas a %d px/s; el máximo es %d" % [int(landing_speed), int(LandingClassifier.MAX_SPEED)]
 
 # ---------- Controles ----------
 
@@ -189,23 +191,7 @@ func _thrust_pressed() -> bool:
 	return Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_SPACE) \
 		or Input.is_action_pressed("ui_up") or hud.is_zone_pressed("thrust")
 
-func _unhandled_key_input(event):
-	if event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		if state == State.START:
-			start_game()
-		elif state == State.RESULT:
-			if landing_result == LandingClassifier.LandingResult.SUCCESS:
-				next_level()
-			else:
-				start_game()
-
-# ---------- Menú y récord ----------
-
-func go_to_menu():
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.location.href = '../index.html'")
-	else:
-		get_tree().quit()
+# ---------- Récord ----------
 
 func load_high_score():
 	if FileAccess.file_exists(save_path):

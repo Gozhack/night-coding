@@ -1,221 +1,266 @@
 extends Node2D
 
-# Grid-Runner: reach-the-goal arcade. Navigate to the green goal, avoid the red hazards.
-# Each goal reached relocates the goal and (every 3) spawns another patrolling hazard.
+# Grid-Runner: recoge todas las celdas de energía, se abre la salida y pasas de nivel.
+# Los drones patrullan rutas visibles. Un golpe cuesta una vida, no la partida.
 
-const HAZARD = preload("res://scenes/Hazard.tscn")
-const GOAL = preload("res://scenes/Goal.tscn")
+const Screens = preload("res://scripts/Screens.gd")
+const Player = preload("res://scripts/Player.gd")
+const Drone = preload("res://scripts/Drone.gd")
 
-var ui: CanvasLayer
-var menu: Control
-var hud: Control
-var over_panel: Control
-var score_label: Label
-var final_label: Label
-var player: CharacterBody2D
-var goal: Area2D = null
-var hazards: Array = []
+enum State { IDLE, PLAYING, HIT, CLEARED, OVER }
+
+const CELL = 64.0
+const BOARD_LANDSCAPE = Vector2i(15, 7)
+const BOARD_PORTRAIT = Vector2i(9, 13)
+const HIT_DISTANCE = 38.0  # un poco menos de lo que se ve, a favor del jugador
+const TOP_BAR = 108.0
+const HELP = "Eres el círculo AZUL. Recoge todas las celdas AMARILLAS y ve a la salida VERDE.\nNo toques los drones ROJOS: solo se mueven por su línea.\nDesliza el dedo o usa las flechas. Mantén para seguir avanzando."
+
+var state = State.IDLE
+var level = 1
+var board = BOARD_LANDSCAPE
+var start_cell = Vector2i.ZERO
+var exit_cell = Vector2i.ZERO
+var energy: Array[Vector2i] = []
+var energy_total = 0
+var drones: Array = []
+var timer = 0.0
+var clock = 0.0
+
+var player: Node2D
+var screens: CanvasLayer
+@onready var camera: Camera2D = $Camera2D
 
 func _ready():
-	player = get_node("Player")
-	_build_ui()
-	if GridGameManager:
-		GridGameManager.score_updated.connect(_on_score)
-		GridGameManager.goal_reached.connect(_on_goal)
-		GridGameManager.player_died.connect(_on_died)
-	get_tree().paused = true
+	player = Player.new()
+	player.z_index = 2
+	add_child(player)
+	screens = Screens.new()
+	screens.setup("GRID RUNNER", Color("#38bdf8"), HELP, start_game)
+	add_child(screens)
+	get_viewport().size_changed.connect(_fit_camera)
+	start_cell = _board_for_view() / 2
+	build_level()
 
-# ---------- UI (built in code) ----------
+# ---------- Partida ----------
 
-func _build_ui():
-	ui = CanvasLayer.new()
-	add_child(ui)
-
-	# --- Start menu ---
-	menu = Control.new()
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ui.add_child(menu)
-
-	var dim = ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.65)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(dim)
-
-	_centered_label(menu, "GRID RUNNER", 76, Color("#38bdf8"), Vector2(-250, 110), Vector2(500, 95))
-	_centered_label(menu, "Desliza o usa las flechas para moverte\nLlega al cuadro VERDE\nEsquiva los enemigos ROJOS", 24, Color("#cfe8ff"), Vector2(-300, -50), Vector2(600, 120))
-
-	var play = _make_button("START", Vector2(240, 76), Vector2(-120, 130))
-	play.pressed.connect(_on_play)
-	menu.add_child(play)
-
-	# --- HUD ---
-	hud = Control.new()
-	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.visible = false
-	ui.add_child(hud)
-
-	score_label = Label.new()
-	score_label.text = "GOALS: 0"
-	score_label.add_theme_font_size_override("font_size", 36)
-	score_label.position = Vector2(24, 18)
-	hud.add_child(score_label)
-
-	var back = _make_button("Menu", Vector2(140, 44), Vector2(0, 0))
-	back.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	back.position = Vector2(-156, 18)
-	back.pressed.connect(_on_menu)
-	hud.add_child(back)
-
-	# --- Game over ---
-	over_panel = Control.new()
-	over_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	over_panel.visible = false
-	ui.add_child(over_panel)
-
-	var odim = ColorRect.new()
-	odim.color = Color(0, 0, 0, 0.7)
-	odim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	over_panel.add_child(odim)
-
-	_centered_label(over_panel, "GLITCHED!", 84, Color("#ef4444"), Vector2(-300, 130), Vector2(600, 100))
-	final_label = _centered_label(over_panel, "", 32, Color.WHITE, Vector2(-300, -10), Vector2(600, 70))
-
-	var rbtn = _make_button("RESTART", Vector2(220, 64), Vector2(-110, 80))
-	rbtn.pressed.connect(_on_play)
-	over_panel.add_child(rbtn)
-
-	var mbtn = _make_button("BACK TO MENU", Vector2(220, 56), Vector2(-110, 160))
-	mbtn.pressed.connect(_on_menu)
-	over_panel.add_child(mbtn)
-
-func _centered_label(parent: Control, text: String, size: int, color: Color, off: Vector2, dims: Vector2) -> Label:
-	var l = Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.modulate = color
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	l.position = off
-	l.size = dims
-	parent.add_child(l)
-	return l
-
-func _make_button(text: String, dims: Vector2, off: Vector2) -> Button:
-	var b = Button.new()
-	b.text = text
-	b.custom_minimum_size = dims
-	b.process_mode = Node.PROCESS_MODE_ALWAYS  # clickable while the tree is paused
-	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	b.position = off
-	return b
-
-# ---------- Flow ----------
-
-func _on_play():
-	menu.visible = false
-	over_panel.visible = false
-	hud.visible = true
-	_reset_round()
+func start_game():
 	GridGameManager.start_game()
+	level = 1
+	start_cell = _board_for_view() / 2
+	build_level()
+	_play()
 
-func _reset_round():
-	for h in hazards:
-		if is_instance_valid(h):
-			h.queue_free()
-	hazards.clear()
-	if goal and is_instance_valid(goal):
-		goal.queue_free()
-		goal = null
-	player.position = Vector2(576, 320)
-	player.target_position = player.position
-	player.is_moving = false
-	_spawn_goal()
-	_spawn_hazard()
-	_spawn_hazard()
+func _next_level():
+	level += 1
+	start_cell = exit_cell  # sigues desde donde saliste
+	build_level()
+	_play()
 
-func _on_score(s):
-	score_label.text = "GOALS: " + str(s)
+func _play():
+	state = State.PLAYING
+	player.enabled = true
+	screens.show_play()
+	_update_hud()
 
-func _on_goal(world_pos):
-	_popup("+1", world_pos, Color("#22ff88"))
-	_burst(world_pos, Color("#22ff88"), 18)
-	_spawn_goal()
-	if GridGameManager.score % 3 == 0 and hazards.size() < 9:
-		_spawn_hazard()
+func _board_for_view() -> Vector2i:
+	var view = get_viewport_rect().size
+	return BOARD_PORTRAIT if view.y > view.x else BOARD_LANDSCAPE
 
-func _on_died():
-	var s = GridGameManager.score
-	var hi = GridGameManager.high_score
-	if s >= hi and s > 0:
-		final_label.text = "NEW BEST: " + str(s)
-		final_label.modulate = Color("#22ff88")
-	else:
-		final_label.text = "GOALS: " + str(s) + "    BEST: " + str(hi)
-		final_label.modulate = Color.WHITE
-	_burst(player.global_position, Color("#ef4444"), 36)
-	over_panel.visible = true
-	hud.visible = false
+func build_level(forced_board: Vector2i = Vector2i.ZERO):
+	var wanted = forced_board if forced_board != Vector2i.ZERO else _board_for_view()
+	if wanted != board:
+		board = wanted
+		start_cell = board / 2
+	for drone in drones:
+		drone.queue_free()
+	drones.clear()
+	energy.clear()
+	player.board = board
+	player.place(start_cell)
 
-func _on_menu():
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.location.href = '../index.html'")
-	else:
-		get_tree().quit()
+	# Rutas: nunca a menos de 2 casillas de donde apareces, y sin compartir casillas.
+	var busy = {}
+	for i in min(1 + level, 9):
+		_add_drone(busy)
 
-# ---------- Spawning ----------
+	# Salida lejos y fuera de las rutas; celdas en cualquier lugar libre.
+	var free: Array[Vector2i] = []
+	for x in board.x:
+		for y in board.y:
+			var c = Vector2i(x, y)
+			if c != start_cell:
+				free.append(c)
+	free.shuffle()
+	var exits = free.filter(func(c): return not busy.has(c))
+	exits.sort_custom(func(a, b): return _steps(a, start_cell) > _steps(b, start_cell))
+	exit_cell = exits[randi() % max(1, exits.size() / 5)]
+	energy_total = min(3 + level, 8)
+	for c in free:
+		if energy.size() == energy_total:
+			break
+		if c != exit_cell and energy.all(func(e): return _steps(e, c) >= 2):
+			energy.append(c)
+	energy_total = energy.size()
+	_fit_camera()
+	queue_redraw()
 
-func _spawn_goal():
-	if goal and is_instance_valid(goal):
-		goal.queue_free()
-	goal = GOAL.instantiate()
-	goal.position = _free_cell()
-	add_child(goal)
-
-func _spawn_hazard():
-	var h = HAZARD.instantiate()
-	h.position = _free_cell()
-	h.is_patrol = true
-	# Patrol toward the center so it never wanders off the play area / into the walls.
-	var cx = (GridGameManager.MIN_X + GridGameManager.MAX_X) / 2
-	var cy = (GridGameManager.MIN_Y + GridGameManager.MAX_Y) / 2
-	if randf() < 0.5:
-		h.patrol_dir = Vector2.LEFT if h.position.x > cx else Vector2.RIGHT
-	else:
-		h.patrol_dir = Vector2.UP if h.position.y > cy else Vector2.DOWN
-	h.patrol_distance = 2
-	h.move_speed = randf_range(0.8, 1.5)
-	add_child(h)
-	hazards.append(h)
-
-func _free_cell() -> Vector2:
-	var cols = (GridGameManager.MAX_X - GridGameManager.MIN_X) / GridGameManager.CELL
-	var rows = (GridGameManager.MAX_Y - GridGameManager.MIN_Y) / GridGameManager.CELL
-	for i in range(30):
-		var c = Vector2(
-			GridGameManager.MIN_X + randi_range(0, cols) * GridGameManager.CELL,
-			GridGameManager.MIN_Y + randi_range(0, rows) * GridGameManager.CELL)
-		if c.distance_to(player.position) < 100.0:
+func _add_drone(busy: Dictionary):
+	for attempt in 60:
+		var from = Vector2i(randi() % board.x, randi() % board.y)
+		var direction = Vector2i.RIGHT if randf() < 0.5 else Vector2i.DOWN
+		var length = randi_range(3, 5)
+		var to = from + direction * length
+		if not Rect2i(Vector2i.ZERO, board).has_point(to):
 			continue
-		var bad = false
-		for h in hazards:
-			if is_instance_valid(h) and h.position.distance_to(c) < 80.0:
-				bad = true
-				break
-		if goal and is_instance_valid(goal) and goal.position.distance_to(c) < 80.0:
-			bad = true
-		if not bad:
-			return c
-	return Vector2(GridGameManager.MIN_X, GridGameManager.MIN_Y)
+		var path = []
+		for i in length + 1:
+			path.append(from + direction * i)
+		if path.any(func(c): return busy.has(c) or _steps(c, start_cell) < 3):
+			continue
+		for c in path:
+			busy[c] = true
+		var drone = Drone.new()
+		drone.z_index = 1
+		add_child(drone)
+		drone.setup(from, to, min(1.6 + level * 0.12, 3.2), randf() * length * 2.0)
+		drones.append(drone)
+		return
 
-# ---------- Juice ----------
+func _steps(a: Vector2i, b: Vector2i) -> int:
+	return abs(a.x - b.x) + abs(a.y - b.y)
 
-func _burst(pos: Vector2, color: Color, amount: int = 18):
+# ---------- Bucle ----------
+
+func _physics_process(delta):
+	tick(delta)
+
+func tick(delta: float):
+	clock += delta
+	queue_redraw()
+	match state:
+		State.PLAYING:
+			var arrived = player.tick(delta)
+			for drone in drones:
+				drone.tick(delta)
+			if _check_hit():
+				return
+			if arrived:
+				_arrive()
+		State.HIT:
+			timer -= delta
+			if timer <= 0.0:
+				_after_hit()
+		State.CLEARED:
+			timer -= delta
+			if timer <= 0.0:
+				_next_level()
+
+func _check_hit() -> bool:
+	for drone in drones:
+		var gap = (drone.position - player.position).abs()
+		if gap.x < HIT_DISTANCE and gap.y < HIT_DISTANCE:
+			drone.hit = true
+			drone.queue_redraw()
+			player.hit = true
+			player.enabled = false
+			player.queue_redraw()
+			_burst(player.position, Color("#ef4444"), 30)
+			AudioManager.play_death()
+			state = State.HIT
+			timer = 0.8
+			return true
+	return false
+
+func _after_hit():
+	if GridGameManager.lose_life():
+		state = State.OVER
+		var best = "¡NUEVO RÉCORD!" if GridGameManager.is_new_best else "Récord: %d" % GridGameManager.high_score
+		screens.show_over("SIN VIDAS", Color("#ef4444"),
+			"Celdas recogidas: %d\nLlegaste al nivel %d\n%s" % [GridGameManager.score, level, best])
+		return
+	for drone in drones:
+		drone.hit = false
+	player.place(start_cell)  # las celdas recogidas no se pierden
+	_play()
+
+func _arrive():
+	if player.cell in energy:
+		energy.erase(player.cell)
+		GridGameManager.collect()
+		_burst(player.position, Color("#facc15"), 16)
+		if energy.is_empty():
+			AudioManager.play_open()
+		else:
+			AudioManager.play_goal()
+		_update_hud()
+	if energy.is_empty() and player.cell == exit_cell:
+		state = State.CLEARED
+		timer = 0.7
+		player.enabled = false
+		AudioManager.play_level()
+		_burst(player.position, Color("#22ff88"), 36)
+		screens.message_label.text = "¡NIVEL %d SUPERADO!" % level
+		screens.message_label.modulate = Color("#22ff88")
+
+func _update_hud():
+	screens.hud_label.text = "NIVEL %d    VIDAS %d    CELDAS %d/%d" % [
+		level, GridGameManager.lives, energy_total - energy.size(), energy_total]
+	if energy.is_empty():
+		screens.message_label.text = "¡Salida abierta! Ve al cuadro VERDE"
+		screens.message_label.modulate = Color("#22ff88")
+	else:
+		screens.message_label.text = "Recoge las celdas AMARILLAS"
+		screens.message_label.modulate = Color("#facc15")
+
+# ---------- Dibujo ----------
+
+func _fit_camera():
+	var view = get_viewport_rect().size
+	var area = Vector2(board) * CELL + Vector2(24, 24)
+	var zoom = min((view.x - 24.0) / area.x, (view.y - TOP_BAR - 16.0) / area.y)
+	camera.zoom = Vector2.ONE * zoom
+	camera.position = Vector2(board - Vector2i.ONE) * CELL / 2.0 - Vector2(0, (TOP_BAR - 16.0) / 2.0 / zoom)
+
+func _cell_rect(c: Vector2i, size: float) -> Rect2:
+	return Rect2(Vector2(c) * CELL - Vector2.ONE * size / 2.0, Vector2.ONE * size)
+
+func _draw():
+	var field = Rect2(-Vector2.ONE * CELL / 2.0, Vector2(board) * CELL)
+	draw_rect(field, Color("#0f172a"))
+	for x in range(1, board.x):
+		var px = field.position.x + x * CELL
+		draw_line(Vector2(px, field.position.y), Vector2(px, field.end.y), Color("#26334a"), 1.5)
+	for y in range(1, board.y):
+		var py = field.position.y + y * CELL
+		draw_line(Vector2(field.position.x, py), Vector2(field.end.x, py), Color("#26334a"), 1.5)
+	draw_rect(field.grow(4), Color("#64748b"), false, 8.0)
+
+	draw_rect(_cell_rect(start_cell, 56), Color("#38bdf8", 0.15))
+	for drone in drones:
+		draw_line(Vector2(drone.from_cell) * CELL, Vector2(drone.to_cell) * CELL, Color("#ef4444", 0.35), 6.0)
+		draw_circle(Vector2(drone.from_cell) * CELL, 7.0, Color("#ef4444", 0.5))
+		draw_circle(Vector2(drone.to_cell) * CELL, 7.0, Color("#ef4444", 0.5))
+
+	var open = energy.is_empty()
+	if open:
+		draw_rect(_cell_rect(exit_cell, 54 + sin(clock * 6.0) * 5.0), Color("#22ff88"))
+		draw_rect(_cell_rect(exit_cell, 30), Color("#064e3b"))
+	else:
+		draw_rect(_cell_rect(exit_cell, 52), Color("#22ff88", 0.4), false, 4.0)
+		var c = Vector2(exit_cell) * CELL  # cerrada: tachada
+		draw_line(c - Vector2(16, 16), c + Vector2(16, 16), Color("#22ff88", 0.4), 4.0)
+		draw_line(c - Vector2(16, -16), c + Vector2(16, -16), Color("#22ff88", 0.4), 4.0)
+
+	for e in energy:
+		var c = Vector2(e) * CELL
+		var r = 15.0 + sin(clock * 5.0) * 2.0
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), Color("#facc15"))
+
+func _burst(pos: Vector2, color: Color, amount: int):
 	var p = CPUParticles2D.new()
-	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	p.position = pos
-	p.emitting = true
+	p.z_index = 3
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = amount
@@ -226,22 +271,7 @@ func _burst(pos: Vector2, color: Color, amount: int = 18):
 	p.initial_velocity_max = 200.0
 	p.scale_amount_min = 2.0
 	p.scale_amount_max = 5.0
-	var g = Gradient.new()
-	g.add_point(0.0, color)
-	g.add_point(1.0, Color(color.r, color.g, color.b, 0.0))
-	p.color_ramp = g
+	p.color = color
+	p.finished.connect(p.queue_free)
 	add_child(p)
-	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
-
-func _popup(text: String, pos: Vector2, color: Color):
-	var l = Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 28)
-	l.modulate = color
-	l.z_index = 100
-	l.position = pos - Vector2(16, 16)
-	add_child(l)
-	var tw = create_tween()
-	tw.tween_property(l, "position:y", l.position.y - 48.0, 0.7)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.7)
-	tw.tween_callback(l.queue_free)
+	p.emitting = true

@@ -13,8 +13,10 @@ func _ready():
 	audio_player = AudioStreamPlayer.new()
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = sample_rate
-	stream.buffer_length = 0.2
+	stream.buffer_length = 0.5
 	audio_player.stream = stream
+	# El sonido se genera al vuelo: en web no puede reproducirse como muestra.
+	audio_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(audio_player)
 	# Do NOT play here — browsers block audio until a user gesture (VT-04).
 
@@ -41,6 +43,11 @@ func play_collect():
 	resume_audio()
 	_generate_tone(880.0, 0.05, 0.18)
 	_generate_tone(1320.0, 0.06, 0.14)
+
+# Roce: pasó muy cerca.
+func play_near_miss():
+	resume_audio()
+	_generate_tone(1760.0, 0.04, 0.12)
 
 # Richer ascending chime when grabbing a shield power-up.
 func play_shield():

@@ -11,8 +11,10 @@ func _ready():
 	audio_player = AudioStreamPlayer.new()
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = sample_rate
-	stream.buffer_length = 0.2
+	stream.buffer_length = 0.5
 	audio_player.stream = stream
+	# El sonido se genera al vuelo: en web no puede reproducirse como muestra.
+	audio_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(audio_player)
 
 func resume_audio():
@@ -28,6 +30,17 @@ func play_goal():
 	resume_audio()
 	_generate_tone(660.0, 0.07, 0.2)
 	_generate_tone(990.0, 0.09, 0.18)
+
+# Todas las celdas recogidas: se abre la salida.
+func play_open():
+	resume_audio()
+	for freq in [660.0, 880.0, 1100.0]:
+		_generate_tone(freq, 0.07, 0.2)
+
+func play_level():
+	resume_audio()
+	for freq in [523.0, 659.0, 784.0, 1046.0]:
+		_generate_tone(freq, 0.09, 0.2)
 
 func play_death():
 	resume_audio()

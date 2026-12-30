@@ -1,215 +1,147 @@
 extends Control
 
-# Signal — memory game (Simon style). Watch the colour sequence, then repeat it.
-# Each round adds one colour. A wrong tap ends the run. Score = rounds reached.
+# Signal: memoria de colores estilo Simón. Observa la secuencia y repítela.
+# Cada ronda agrega un color. Un error termina la partida, después de mostrar cuál era.
 
-enum State { MENU, SHOWING, INPUT, OVER }
+const Screens = preload("res://scripts/Screens.gd")
+const Pad = preload("res://scripts/Pad.gd")
+
+enum State { MENU, SHOWING, INPUT, REVEAL, OVER }
 
 const COLORS := [Color("#ef4444"), Color("#22c55e"), Color("#3b82f6"), Color("#eab308")]
-const TONES := [330.0, 392.0, 494.0, 587.0]  # one distinct tone per colour
-const NAMES := ["RED", "GREEN", "BLUE", "YELLOW"]
+const TONES := [330.0, 392.0, 494.0, 587.0]  # un tono por color
+const NAMES := ["ROJO (círculo)", "VERDE (triángulo)", "AZUL (cuadrado)", "AMARILLO (rombo)"]
+const HELP = "Observa la secuencia de colores y repítela tocando los botones.\nCada ronda agrega un color.\nEn computadora también puedes usar las teclas 1, 2, 3 y 4."
+const GAP = 20.0
 
-@onready var red_button = $CenterContainer/GridContainer/RedButton
-@onready var green_button = $CenterContainer/GridContainer/GreenButton
-@onready var blue_button = $CenterContainer/GridContainer/BlueButton
-@onready var yellow_button = $CenterContainer/GridContainer/YellowButton
-@onready var buttons = [red_button, green_button, blue_button, yellow_button]
+var save_path = "user://signal_rounds.save"
+var old_save_path = "user://signal_best.save"  # contaba también la ronda fallada
 
-var _rects: Array = []  # the ColorRect inside each button (drives the colour/flash)
+var pads: Array = []
 var sequence: Array[int] = []
 var input_index: int = 0
 var level: int = 0
 var best: int = 0
 var state: State = State.MENU
+var screens: CanvasLayer
+var _run = 0  # cambia en cada partida: cancela las esperas de la anterior
 
-# UI built in code
-var status_label: Label
-var menu_overlay: Control
-var over_overlay: Control
-var result_label: Label
-
-# Audio
 var audio_player: AudioStreamPlayer
 var generator: AudioStreamGeneratorPlayback
 var sample_rate: float = 22050.0
 
-const SAVE_PATH = "user://signal_best.save"
-
 func _ready():
 	_setup_audio()
 	_load_best()
+	for i in COLORS.size():
+		var pad = Pad.new()
+		pad.color = COLORS[i]
+		pad.shape = i
+		pad.tapped.connect(_on_pad.bind(i))
+		add_child(pad)
+		pads.append(pad)
+	resized.connect(_layout)
+	_layout()
+	screens = Screens.new()
+	screens.setup("SIGNAL", Color("#38bdf8"), HELP, start_game)
+	add_child(screens)
 
-	for i in range(buttons.size()):
-		var cr = buttons[i].get_node_or_null("ColorRect")
-		if cr:
-			cr.show_behind_parent = false  # draw the colour on top of the button face
-		_rects.append(cr)
-		_unhighlight(i)
-	red_button.pressed.connect(_on_button_pressed.bind(0))
-	green_button.pressed.connect(_on_button_pressed.bind(1))
-	blue_button.pressed.connect(_on_button_pressed.bind(2))
-	yellow_button.pressed.connect(_on_button_pressed.bind(3))
+func _layout():
+	var side = min((size.x - 60.0 - GAP) / 2.0, (size.y - 150.0 - GAP) / 2.0, 280.0)
+	var origin = Vector2(size.x / 2.0 - side - GAP / 2.0, 110.0 + (size.y - 130.0 - side * 2.0 - GAP) / 2.0)
+	for i in pads.size():
+		pads[i].size = Vector2(side, side)
+		pads[i].position = origin + Vector2(i % 2, i / 2) * (side + GAP)
 
-	_build_ui()
-	_show_menu()
+# ---------- Partida ----------
 
-# ---------- UI ----------
-
-func _build_ui():
-	status_label = Label.new()
-	status_label.add_theme_font_size_override("font_size", 38)
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	status_label.position = Vector2(-300, 40)
-	status_label.size = Vector2(600, 60)
-	status_label.modulate = Color("#cfe8ff")
-	add_child(status_label)
-
-	menu_overlay = _make_overlay()
-	_label(menu_overlay, "SIGNAL", 88, Color("#38bdf8"), Vector2(-300, 120), Vector2(600, 110))
-	_label(menu_overlay, "Observa la secuencia de colores\ny repítela tocando.\nCada ronda agrega un color.", 26, Color("#cfe8ff"), Vector2(-320, -60), Vector2(640, 130))
-	var start_btn = _button("START", Vector2(240, 76), Vector2(-120, 150))
-	start_btn.pressed.connect(_on_start)
-	menu_overlay.add_child(start_btn)
-
-	over_overlay = _make_overlay()
-	_label(over_overlay, "FALLASTE", 84, Color("#ef4444"), Vector2(-300, 130), Vector2(600, 100))
-	result_label = _label(over_overlay, "", 34, Color.WHITE, Vector2(-300, -10), Vector2(600, 70))
-	var restart_btn = _button("REINTENTAR", Vector2(240, 68), Vector2(-120, 90))
-	restart_btn.pressed.connect(_on_restart)
-	over_overlay.add_child(restart_btn)
-	var menu_btn = _button("MENÚ", Vector2(240, 56), Vector2(-120, 170))
-	menu_btn.pressed.connect(_on_menu)
-	over_overlay.add_child(menu_btn)
-	over_overlay.visible = false
-
-func _make_overlay() -> Control:
-	var o = Control.new()
-	o.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(o)
-	var bg = ColorRect.new()
-	bg.color = Color(0.02, 0.03, 0.06, 0.82)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	o.add_child(bg)
-	return o
-
-func _label(parent: Control, text: String, size: int, color: Color, off: Vector2, dims: Vector2) -> Label:
-	var l = Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.modulate = color
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	l.position = off
-	l.size = dims
-	parent.add_child(l)
-	return l
-
-func _button(text: String, dims: Vector2, off: Vector2) -> Button:
-	var b = Button.new()
-	b.text = text
-	b.custom_minimum_size = dims
-	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	b.position = off
-	return b
-
-func _show_menu():
-	state = State.MENU
-	menu_overlay.visible = true
-	over_overlay.visible = false
-	status_label.text = ""
-
-# ---------- Flow ----------
-
-func _on_start():
-	_resume_audio()
-	menu_overlay.visible = false
-	_start_game()
-
-func _start_game():
+func start_game():
+	_run += 1
 	sequence.clear()
-	level = 0
-	over_overlay.visible = false
+	for pad in pads:
+		pad.flash(0.0)
+	screens.show_play()
 	_next_round()
+
+func completed() -> int:
+	return max(level - 1, 0)
+
+func _say(text: String, color: Color):
+	screens.hud_label.text = "RONDA %d    RÉCORD %d" % [level, best]
+	screens.message_label.text = text
+	screens.message_label.modulate = color
+
+# Espera que se detiene con la pausa. Devuelve false si esa partida ya no existe.
+func _wait(seconds: float, run: int) -> bool:
+	await get_tree().create_timer(seconds, false).timeout
+	return run == _run
 
 func _next_round():
 	sequence.append(randi() % 4)
 	level = sequence.size()
-	status_label.text = "Nivel %d — observa" % level
-	await get_tree().create_timer(0.7).timeout
-	await _show_sequence()
-
-func _show_sequence() -> void:
 	state = State.SHOWING
+	input_index = 0
+	_say("OBSERVA", Color("#facc15"))
+	var run = _run
+	if not await _wait(0.7, run):
+		return
 	var on_time = maxf(0.22, 0.5 - level * 0.015)
 	for index in sequence:
-		_highlight(index)
+		pads[index].flash(on_time)
 		_play_tone(TONES[index], on_time, 0.25)
-		await get_tree().create_timer(on_time).timeout
-		_unhighlight(index)
-		await get_tree().create_timer(0.18).timeout
-	input_index = 0
+		if not await _wait(on_time + 0.18, run):
+			return
 	state = State.INPUT
-	status_label.text = "Tu turno (%d)" % level
+	_say_turn()
 
-func _on_button_pressed(index: int):
+func _say_turn():
+	_say("TU TURNO  %d/%d" % [input_index, sequence.size()], Color("#22ff88"))
+
+func _on_pad(index: int):
+	if state == State.SHOWING and input_index == 0:
+		_say("ESPERA, todavía no termina", Color("#facc15"))
 	if state != State.INPUT:
 		return
-	_flash(index)
+	pads[index].flash(0.18)
+	if index != sequence[input_index]:
+		_fail()
+		return
 	_play_tone(TONES[index], 0.18, 0.25)
-
-	if index == sequence[input_index]:
-		input_index += 1
-		if input_index >= sequence.size():
-			# Round cleared.
-			state = State.SHOWING
-			status_label.text = "¡Bien! +1"
-			await get_tree().create_timer(0.6).timeout
+	input_index += 1
+	_say_turn()
+	if input_index >= sequence.size():
+		state = State.SHOWING
+		_say("¡BIEN!", Color("#22ff88"))
+		if await _wait(0.6, _run):
 			_next_round()
-	else:
-		_game_over()
 
-func _game_over():
-	state = State.OVER
+func _fail():
+	state = State.REVEAL
 	_play_error()
-	var is_record = level > best
+	var right = sequence[input_index]
+	_say("Era %s" % NAMES[right], COLORS[right].lightened(0.3))
+	var run = _run
+	if not await _wait(0.35, run):
+		return
+	for i in 3:
+		pads[right].flash(0.2)
+		if not await _wait(0.33, run):
+			return
+	_game_over(right)
+
+func _game_over(right: int):
+	state = State.OVER
+	var is_record = completed() > best
 	if is_record:
-		best = level
+		best = completed()
 		_save_best()
-	if is_record and level > 0:
-		result_label.text = "NUEVO RÉCORD: nivel %d" % level
-		result_label.modulate = Color("#22ff88")
-	else:
-		result_label.text = "Llegaste al nivel %d    Récord: %d" % [level, best]
-		result_label.modulate = Color.WHITE
-	status_label.text = ""
-	over_overlay.visible = true
+	screens.show_over("FALLASTE", Color("#ef4444"), "Era %s, paso %d de %d\nRondas completadas: %d\n%s" % [
+		NAMES[right], input_index + 1, sequence.size(), completed(),
+		"¡NUEVO RÉCORD!" if is_record else "Récord: %d" % best])
 
-func _on_restart():
-	over_overlay.visible = false
-	_start_game()
-
-func _on_menu():
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.location.href = '../index.html'")
-	else:
-		_show_menu()
-
-# ---------- Button visuals ----------
-
-func _highlight(index: int):
-	if _rects[index]:
-		_rects[index].color = COLORS[index].lightened(0.55)
-
-func _unhighlight(index: int):
-	if _rects[index]:
-		_rects[index].color = COLORS[index]
-
-func _flash(index: int):
-	_highlight(index)
-	var idx = index
-	get_tree().create_timer(0.18).timeout.connect(func(): _unhighlight(idx))
+func _unhandled_key_input(event):
+	if event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_4:
+		_on_pad(event.keycode - KEY_1)
 
 # ---------- Audio (procedural tones) ----------
 
@@ -217,8 +149,10 @@ func _setup_audio():
 	audio_player = AudioStreamPlayer.new()
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = sample_rate
-	stream.buffer_length = 0.3
+	stream.buffer_length = 0.6
 	audio_player.stream = stream
+	# El sonido se genera al vuelo: en web no puede reproducirse como muestra.
+	audio_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(audio_player)
 
 func _resume_audio():
@@ -251,15 +185,19 @@ func _play_error():
 		var env = float(frames - i) / float(frames)
 		generator.push_frame(Vector2(randf_range(-0.4, 0.4) * env, randf_range(-0.4, 0.4) * env))
 
-# ---------- Persistence ----------
+# ---------- Récord ----------
 
 func _save_best():
-	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file = FileAccess.open(save_path, FileAccess.WRITE)
 	if file:
 		file.store_32(best)
 
 func _load_best():
-	if FileAccess.file_exists(SAVE_PATH):
-		var file = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var old = not FileAccess.file_exists(save_path)
+	var path = old_save_path if old else save_path
+	if FileAccess.file_exists(path):
+		var file = FileAccess.open(path, FileAccess.READ)
 		if file:
 			best = file.get_32()
+			if old:
+				best = max(best - 1, 0)

@@ -1,10 +1,15 @@
 extends CharacterBody2D
 
-# Player for Void-Tap: smooth lerped movement, screen clamping, procedural drawing,
+# Player for Void-Tap: relative drag (the finger never covers the ship), smooth movement, screen clamping, procedural drawing,
 # and a shield power-up that absorbs one hit.
 
-@export var speed: float = 800.0
-@export var lerp_weight: float = 0.15
+const DRAG_GAIN = 1.2      # la nave avanza un poco más que el dedo
+const KEY_SPEED = 620.0
+const MAX_SPEED = 2400.0   # sin tope, un salto podía atravesar obstáculos
+const FOLLOW = 18.0
+
+var enabled: bool = false
+var _finger: int = -1
 
 var target_position: Vector2
 var screen_size: Vector2
@@ -21,7 +26,7 @@ func _ready():
 func _setup_trail():
 	trail = CPUParticles2D.new()
 	add_child(trail)
-	move_child(trail, 0)  # behind the player
+	trail.show_behind_parent = true
 
 	trail.amount = 20
 	trail.lifetime = 0.5
@@ -37,8 +42,7 @@ func _setup_trail():
 	trail.scale_amount_max = 10.0
 
 	var gradient = Gradient.new()
-	gradient.add_point(0.0, Color("#00ffcc"))
-	gradient.add_point(1.0, Color("#00ffcc", 0.0))
+	gradient.colors = PackedColorArray([Color("#00ffcc"), Color("#00ffcc", 0.0)])  # Gradient.new() trae negro y blanco
 	trail.color_ramp = gradient
 	trail.emitting = true
 
@@ -57,19 +61,49 @@ func hit() -> bool:
 		return true
 	return false
 
-func _input(event):
-	if event is InputEventScreenTouch and event.pressed:
-		target_position = event.position
-	elif event is InputEventScreenDrag:
-		target_position = event.position
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		target_position = event.position
-
-func _physics_process(_delta):
+func reset():
 	screen_size = get_viewport_rect().size
-	global_position = global_position.lerp(target_position, lerp_weight)
-	global_position.x = clamp(global_position.x, radius, screen_size.x - radius)
-	global_position.y = clamp(global_position.y, radius, screen_size.y - radius)
+	position = Vector2(screen_size.x / 2.0, screen_size.y * 0.8)
+	target_position = position
+	has_shield = false
+	enabled = true
+	_finger = -1
+	queue_redraw()
+
+func _input(event):
+	if event is InputEventScreenTouch:
+		if event.pressed and _finger == -1:
+			_finger = event.index
+		elif not event.pressed and event.index == _finger:
+			_finger = -1
+	elif event is InputEventScreenDrag:
+		if event.index == _finger:
+			drag(event.relative)
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			drag(event.relative)
+
+func drag(relative: Vector2):
+	if enabled:
+		target_position = _inside(target_position + relative * DRAG_GAIN)
+
+func _inside(at: Vector2) -> Vector2:
+	var margin = Vector2(radius, radius)
+	return at.clamp(margin, screen_size - margin)
+
+func _keys() -> Vector2:
+	var direction = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	direction.x += float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
+	direction.y += float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
+	return direction.limit_length(1.0)
+
+func _physics_process(delta):
+	if not enabled:
+		return
+	screen_size = get_viewport_rect().size
+	target_position = _inside(target_position + _keys() * KEY_SPEED * delta)
+	var step = (target_position - position) * (1.0 - exp(-FOLLOW * delta))
+	position = _inside(position + step.limit_length(MAX_SPEED * delta))
 
 func _draw():
 	draw_circle(Vector2.ZERO, radius, Color("#00ffcc"))
