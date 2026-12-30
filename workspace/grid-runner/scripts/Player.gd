@@ -112,7 +112,4 @@ func _drag(index: int, at: Vector2):
 func _draw():
 	var color = Color("#ef4444") if hit else Color("#38bdf8")
 	draw_circle(Vector2.ZERO, 23.0, color)
-	draw_circle(Vector2(-8, -5), 5.0, Color.WHITE)
-	draw_circle(Vector2(8, -5), 5.0, Color.WHITE)
-	draw_circle(Vector2(-8, -5), 2.2, Color("#0f172a"))
-	draw_circle(Vector2(8, -5), 2.2, Color("#0f172a"))
+	draw_circle(Vector2.ZERO, 15.0, color.lightened(0.35))
