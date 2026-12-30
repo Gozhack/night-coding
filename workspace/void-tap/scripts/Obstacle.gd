@@ -10,6 +10,7 @@ var speed: float
 var size: Vector2 = Vector2(60, 30)
 var _player: Node2D = null
 var _closest: float = 99999.0  # hueco visible más chico entre nave y obstáculo
+var fixed_width: float = 0.0
 var killer: bool = false       # el que terminó la partida se resalta
 var _t: float = 0.0
 
@@ -22,9 +23,13 @@ func _ready():
 	if VoidGameManager:
 		level = VoidGameManager.difficulty_level
 	var speed_multiplier = min(1.0 + (level - 1) * 0.1, MAX_SPEED_MULTIPLIER)
-	speed = randf_range(base_min_speed, base_max_speed) * speed_multiplier
-	# Slight size variety so the field feels less uniform.
-	size = Vector2(randf_range(50.0, 82.0), randf_range(24.0, 40.0))
+	speed_multiplier *= VoidGameManager.tuning().speed
+	if fixed_width > 0.0:  # parte de un patrón: todas las piezas bajan juntas
+		speed = base_min_speed * speed_multiplier
+		size = Vector2(fixed_width, 32.0)
+	else:
+		speed = randf_range(base_min_speed, base_max_speed) * speed_multiplier
+		size = Vector2(randf_range(50.0, 82.0), randf_range(24.0, 40.0))
 
 	# La zona de choque sigue al dibujo, 4 px por dentro. Forma propia: el tamaño varía.
 	var shape = RectangleShape2D.new()
@@ -52,7 +57,7 @@ func _physics_process(delta):
 	if _player and is_instance_valid(_player) and not _counted:
 		_closest = min(_closest, gap_to(_player))
 		# Se premia en cuanto deja atrás a la nave, donde el jugador está mirando.
-		if position.y - size.y / 2.0 > _player.position.y + 40.0:
+		if fixed_width == 0.0 and position.y - size.y / 2.0 > _player.position.y + 40.0:
 			_counted = true
 			if _closest < NEAR_MISS_GAP:
 				VoidGameManager.add_points(2, _player.global_position, "near_miss")

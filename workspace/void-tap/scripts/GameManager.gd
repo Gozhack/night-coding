@@ -12,15 +12,26 @@ signal effect(kind, world_pos)  # kind: "collect" | "shield" | "near_miss" | "de
 var is_playing: bool = false
 var survival_time: float = 0.0
 var bonus_points: int = 0
-var high_score: int = 0
+var arcade  # dificultad y marcas
 var difficulty_level: int = 1
 var _last_tick: int = 0
 
-var is_new_best: bool = false
-var save_path = "user://voidtap_highscore.save"  # los tests usan otro archivo
+const Arcade = preload("res://scripts/Arcade.gd")
+const OLD_SAVE = "user://voidtap_highscore.save"
+
+# Por dificultad: velocidad, tiempo entre obstáculos, escudos, segundos por nivel
+# y segundo en que empiezan los patrones.
+const TUNING = [
+	{"speed": 0.8, "interval": 1.2, "shield": 0.25, "level_time": 12, "patterns": 35.0},
+	{"speed": 1.1, "interval": 0.9, "shield": 0.16, "level_time": 10, "patterns": 18.0},
+	{"speed": 1.35, "interval": 0.68, "shield": 0.1, "level_time": 8, "patterns": 8.0},
+]
 
 func _ready():
-	load_high_score()
+	arcade = Arcade.new("void-tap", [30, 75, 150], Arcade.DEFAULT_PATH, _legacy_best())
+
+func tuning() -> Dictionary:
+	return TUNING[arcade.difficulty]
 
 func score() -> int:
 	return int(survival_time) + bonus_points
@@ -30,23 +41,23 @@ func start_game():
 	bonus_points = 0
 	difficulty_level = 1
 	_last_tick = 0
-	is_new_best = false
+	arcade.start_run()
 	is_playing = true
-	score_updated.emit(0, high_score)
+	score_updated.emit(0, arcade.high_score())
 	level_up.emit(1)
 
 func _process(delta):
 	if is_playing:
 		survival_time += delta
-		score_updated.emit(score(), high_score)
+		score_updated.emit(score(), arcade.high_score())
 
 		var t = int(survival_time)
 		if t > _last_tick:
 			_last_tick = t
 			if AudioManager:
 				AudioManager.play_beep(880.0, 0.05)
-			# Level up every 10 seconds survived.
-			if t % 10 == 0:
+			# Sube de nivel cada tantos segundos, según la dificultad.
+			if t % tuning().level_time == 0:
 				difficulty_level += 1
 				level_up.emit(difficulty_level)
 				if AudioManager:
@@ -57,7 +68,7 @@ func add_points(p: int, world_pos: Vector2, kind: String = "collect"):
 	if not is_playing:
 		return
 	bonus_points += p
-	score_updated.emit(score(), high_score)
+	score_updated.emit(score(), arcade.high_score())
 	if AudioManager:
 		if kind == "collect":
 			AudioManager.play_collect()
@@ -81,20 +92,10 @@ func game_over():
 	is_playing = false
 	if AudioManager:
 		AudioManager.play_death()
-	if score() > high_score:
-		high_score = score()
-		is_new_best = true
-		save_high_score()
+	arcade.submit(score())
 	# Sin pausar el árbol: así suenan y se ven el choque y el temblor.
 	player_died.emit()
 
-func save_high_score():
-	var file = FileAccess.open(save_path, FileAccess.WRITE)
-	if file:
-		file.store_32(high_score)
-
-func load_high_score():
-	if FileAccess.file_exists(save_path):
-		var file = FileAccess.open(save_path, FileAccess.READ)
-		if file:
-			high_score = file.get_32()
+func _legacy_best() -> int:
+	var file = FileAccess.open(OLD_SAVE, FileAccess.READ)
+	return file.get_32() if file else 0

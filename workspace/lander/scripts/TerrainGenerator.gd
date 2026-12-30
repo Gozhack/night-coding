@@ -10,7 +10,7 @@ const MAX_CLIFF_TOP = 0.35
 #   "terrain_points": PackedVector2Array for the main terrain,
 #   "platform_points": PackedVector2Array for the landing platform
 # }
-func generate_terrain(seed: int, viewport_size: Vector2, level: int = 1) -> Dictionary:
+func generate_terrain(seed: int, viewport_size: Vector2, level: int = 1, pad_scale: float = 1.0) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed
 
@@ -20,7 +20,7 @@ func generate_terrain(seed: int, viewport_size: Vector2, level: int = 1) -> Dict
 	# --- Define Terrain & Platform Dimensions ---
 	var min_platform_width = max(30.0, 120.0 * pow(0.9, level - 1))
 	var max_platform_width = max(40.0, 200.0 * pow(0.9, level - 1))
-	var platform_width = rng.randf_range(min_platform_width, max_platform_width)
+	var platform_width = max(34.0, rng.randf_range(min_platform_width, max_platform_width) * pad_scale)
 	
 	# Position the platform somewhere in the middle 80% of the screen
 	var platform_start_x = rng.randf_range(viewport_size.x * 0.1, viewport_size.x * 0.9 - platform_width)

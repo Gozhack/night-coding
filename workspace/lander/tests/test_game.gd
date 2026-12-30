@@ -3,7 +3,7 @@ extends "res://tests/TestCase.gd"
 # Prueba el juego real: carga la escena principal y pilota la nave.
 
 const Classifier = preload("res://scripts/LandingClassifier.gd")
-const SAVE = "user://test_lander_best_score"
+const SAVE = "user://test_lander.cfg"
 const DT = 1.0 / 60.0
 
 var game
@@ -57,8 +57,8 @@ func test_free_fall_crashes() -> void:
 		check(game.landing_result == Classifier.LandingResult.CRASH, "caer sin frenar es choque (semilla %d)" % s)
 
 func test_pad_speed_limit() -> void:
-	for c in [[40.0, Classifier.LandingResult.SUCCESS], [140.0, Classifier.LandingResult.SUCCESS],
-			[165.0, Classifier.LandingResult.CRASH], [468.0, Classifier.LandingResult.CRASH]]:
+	for c in [[40.0, Classifier.LandingResult.SUCCESS], [115.0, Classifier.LandingResult.SUCCESS],
+			[140.0, Classifier.LandingResult.CRASH], [468.0, Classifier.LandingResult.CRASH]]:
 		await begin(1, 3)
 		var pad = game.platform_points
 		game.ship.position = Vector2((pad[0].x + pad[1].x) / 2.0, pad[0].y - 14.0)
@@ -72,27 +72,34 @@ func test_pad_speed_limit() -> void:
 
 # Piloto simple: va a la altura de crucero, se coloca sobre la plataforma y baja frenando.
 func test_every_level_is_winnable() -> void:
-	for level in [1, 3, 6]:
-		var wins = 0
-		for s in 20:
-			await begin(level, s)
-			for i in 3600:
-				if game.state != game.State.PLAYING:
-					break
-				var ship = game.ship
-				var pad = game.platform_points
-				var dx = (pad[0].x + pad[1].x) / 2.0 - ship.position.x
-				var lateral = clamp(dx / 5.0, -1.0, 1.0)
-				var height = pad[0].y - ship.position.y - 10.0
-				var limit = sqrt(2.0 * 110.0 * max(height, 0.0)) * 0.9 + 25.0
-				if abs(dx) > 6.0:
-					var cruise = game.world_size.y * 0.35 - 40.0 - ship.position.y
-					limit = min(limit, sqrt(2.0 * 110.0 * max(cruise, 0.0)))
-				game.simulate(DT, ship.velocity.y > limit, lateral)
-			if game.landing_result == Classifier.LandingResult.SUCCESS:
-				wins += 1
-		print("  nivel %d: el piloto gana %d de 20" % [level, wins])
-		check(wins == 20, "nivel %d siempre se puede ganar (%d de 20)" % [level, wins])
+	for difficulty in 3:
+		game.arcade.set_difficulty(difficulty)
+		for level in [1, 6]:
+			var wins = 0
+			for s in 12:
+				await begin(level, s)
+				fly()
+				if game.landing_result == Classifier.LandingResult.SUCCESS:
+					wins += 1
+			var where = "%s nivel %d" % [game.arcade.DIFFICULTIES[difficulty], level]
+			print("  %s: el piloto gana %d de 12" % [where, wins])
+			check(wins == 12, "%s siempre se puede ganar (%d de 12)" % [where, wins])
+	game.arcade.set_difficulty(1)
+
+func fly() -> void:
+	var ship = game.ship
+	var pad = game.platform_points
+	var brake = ship.THRUST - ship.gravity - 20.0
+	for i in 3600:
+		if game.state != game.State.PLAYING:
+			return
+		var dx = (pad[0].x + pad[1].x) / 2.0 - ship.position.x
+		var height = pad[0].y - ship.position.y - 10.0
+		var limit = sqrt(2.0 * brake * max(height, 0.0)) * 0.9 + 25.0
+		if abs(dx) > 6.0:
+			var cruise = game.world_size.y * 0.35 - 40.0 - ship.position.y
+			limit = min(limit, sqrt(2.0 * brake * max(cruise, 0.0)))
+		game.simulate(DT, ship.velocity.y > limit, clamp(dx / 5.0, -1.0, 1.0))
 
 func touch(index: int, position: Vector2, pressed: bool) -> void:
 	var event = InputEventScreenTouch.new()
@@ -115,7 +122,7 @@ func test_touch() -> void:
 
 func test_result_flow() -> void:
 	await begin(1, 3)
-	game.high_score = 0
+	game.arcade.best = [0, 0, 0]
 	var pad = game.platform_points
 	game.ship.position = Vector2((pad[0].x + pad[1].x) / 2.0, pad[0].y - 12.0)
 	for i in 60:
@@ -123,19 +130,32 @@ func test_result_flow() -> void:
 			break
 		game.simulate(DT, false, 0.0)
 	check(game.total_score == 1500, "combustible lleno y bonus suman 1500, dio %d" % game.total_score)
-	check(game.high_score == 1500 and FileAccess.file_exists(SAVE), "guarda el récord")
+	check(game.arcade.high_score() == 1500 and FileAccess.file_exists(SAVE), "guarda el récord")
 	game._show_result_screen()
 	check(game.screens.buttons.get_child(0).text == "SIGUIENTE NIVEL", "al ganar se ofrece el siguiente nivel")
 	game.screens.buttons.get_child(0).pressed.emit()
 	check(game.level == 2 and game.state == game.State.PLAYING, "pasa al nivel 2")
 	check(game.total_score == 1500, "conserva la puntuación")
 
+	# Un choque cuesta una nave y repite el mismo terreno
+	var terrain = game.current_seed
 	game.landing_result = Classifier.LandingResult.CRASH
+	game.ships = 2
 	game._show_result_screen()
+	check(game.screens.buttons.get_child(0).text == "OTRO INTENTO", "con naves, otro intento")
+	check(not game.screens.selector.visible, "a media partida no se cambia la dificultad")
+	game.screens.buttons.get_child(0).pressed.emit()
+	check(game.level == 2 and game.current_seed == terrain and game.total_score == 1500, "mismo nivel, terreno y puntos")
+
+	game.landing_result = Classifier.LandingResult.CRASH
+	game.ships = 0
+	game._show_result_screen()
+	check(game.screens.selector.visible, "al terminar se puede cambiar la dificultad")
 	check(game.screens.buttons.get_child(0).text == "REINTENTAR", "al chocar no hay siguiente nivel")
 	check("NUEVO RÉCORD" in game.screens.body_label.text, "anuncia el récord nuevo")
 	game.screens.buttons.get_child(0).pressed.emit()
 	check(game.level == 1 and game.total_score == 0, "reiniciar vuelve al nivel 1 con 0 puntos")
+	game.ships = 0
 	game.landing_result = Classifier.LandingResult.CRASH
 	game._show_result_screen()
 	check(not "NUEVO RÉCORD" in game.screens.body_label.text, "sin récord nuevo no lo anuncia")

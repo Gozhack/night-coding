@@ -3,7 +3,7 @@ extends Node2D
 # Void-Tap: flujo de la partida, efectos y temblor de cámara.
 
 const Screens = preload("res://scripts/Screens.gd")
-const HELP = "Arrastra el dedo en cualquier parte: la nave copia el movimiento.\nTambién con ratón, flechas o WASD.\nEsquiva lo ROJO. Agarra lo CELESTE (+5). DORADO = escudo.\nPasar rozando un obstáculo da +2."
+const HELP = "Arrastra para mover la nave\nEsquiva lo ROJO, agarra lo CELESTE (+5)\nDORADO = escudo. Rozar da +2"
 const DEATH_DELAY = 0.9  # deja ver qué te golpeó
 
 var screens: CanvasLayer
@@ -23,7 +23,7 @@ func _ready():
 	VoidGameManager.level_up.connect(_on_level_up)
 	VoidGameManager.effect.connect(_on_effect)
 	screens = Screens.new()
-	screens.setup("VOID-TAP", Color("#00ffcc"), HELP, start_game)
+	screens.setup("VOID-TAP", Color("#00ffcc"), HELP, start_game, VoidGameManager.arcade)
 	add_child(screens)
 	player.reset()
 	player.enabled = false
@@ -60,17 +60,11 @@ func _on_player_died():
 	_death_timer = DEATH_DELAY
 
 func _show_game_over():
-	var points = VoidGameManager.score()
-	var best = "Récord: %d" % VoidGameManager.high_score
-	if VoidGameManager.is_new_best:
-		best = "¡NUEVO RÉCORD!"
-	elif points < VoidGameManager.high_score:
-		best += "  (te faltaron %d)" % (VoidGameManager.high_score - points)
-	screens.show_over("GOLPE", Color("#ff2244"), "Puntos: %d\nAguantaste %d segundos\n%s" % [
-		points, int(VoidGameManager.survival_time), best])
+	screens.show_over("GOLPE", Color("#ff3355"), "AGUANTASTE %d SEGUNDOS\n%s" % [
+		int(VoidGameManager.survival_time), VoidGameManager.arcade.summary(VoidGameManager.score())])
 
 func _on_score_updated(score, high_score):
-	screens.hud_label.text = "PUNTOS %d    RÉCORD %d    NIVEL %d" % [score, high_score, VoidGameManager.difficulty_level]
+	screens.hud_label.text = "PUNTOS %d  RÉCORD %d  NIVEL %d" % [score, high_score, VoidGameManager.difficulty_level]
 
 func _on_level_up(level):
 	screens.message_label.text = "NIVEL %d" % level
@@ -113,7 +107,8 @@ func _burst(pos: Vector2, color: Color, amount: int = 18):
 func _popup(text: String, pos: Vector2, color: Color):
 	var l = Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 28)
+	l.add_theme_font_override("font", Screens.FONT)
+	l.add_theme_font_size_override("font_size", 20)
 	l.modulate = color
 	l.z_index = 100
 	l.position = pos - Vector2(20, 20)

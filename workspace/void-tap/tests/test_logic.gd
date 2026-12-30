@@ -1,6 +1,7 @@
 extends "res://tests/TestCase.gd"
 
-const SAVE = "user://test_voidtap.save"
+const Arcade = preload("res://scripts/Arcade.gd")
+const SAVE = "user://test_voidtap.cfg"
 
 var game
 var manager
@@ -10,8 +11,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(SAVE)
 	await process_frame
 	manager = root.get_node("VoidGameManager")
-	manager.save_path = SAVE
-	manager.high_score = 0
+	manager.arcade = Arcade.new("void-tap", [30, 75, 150], SAVE)
 	game = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	player = game.player
@@ -21,6 +21,7 @@ func _initialize() -> void:
 	test_drag()
 	test_shield()
 	test_spawner()
+	test_patterns()
 	await test_hitboxes()
 	await test_near_miss()
 	await test_death()
@@ -69,18 +70,36 @@ func test_shield() -> void:
 func test_spawner() -> void:
 	var spawner = game.spawner
 	spawner._on_level_up(1)
-	check(is_equal_approx(spawner.spawn_timer.wait_time, 1.0), "nivel 1: un obstáculo por segundo")
+	check(is_equal_approx(spawner.spawn_timer.wait_time, 0.9), "nivel 1: ritmo inicial")
 	spawner._on_level_up(5)
-	check(is_equal_approx(spawner.spawn_timer.wait_time, 0.6561), "nivel 5: más rápido")
+	check(is_equal_approx(spawner.spawn_timer.wait_time, 0.9 * 0.6561), "nivel 5: más rápido")
 	spawner._on_level_up(50)
 	check(is_equal_approx(spawner.spawn_timer.wait_time, 0.28), "hay un límite de cantidad")
 	manager.difficulty_level = 50
 	for i in 30:
 		var o = spawner.obstacle_scene.instantiate()
 		game.add_child(o)
-		check(o.speed <= 1000.0, "hay un límite de velocidad")
+		check(o.speed <= 1100.1, "hay un límite de velocidad")
 		o.free()
 	spawner.stop_spawning()
+
+func test_patterns() -> void:
+	for difficulty in 3:
+		manager.arcade.set_difficulty(difficulty)
+		begin()
+		for i in 40:
+			player.position.x = randf_range(25.0, 1127.0)
+			var before = game.get_child_count()
+			game.spawner.spawn_wall()
+			var gap = game.spawner.gap
+			check(gap.y - gap.x >= 160.0 and gap.x >= 0.0 and gap.y <= 1152.0, "el hueco del muro cabe y se ve")
+			check(gap.x - player.position.x < 330.0 and player.position.x - gap.y < 330.0, "el hueco está al alcance")
+			game.spawner._on_spawn_timer_timeout()
+			var extra = game.get_child(game.get_child_count() - 1)
+			check(extra.position.x <= gap.x - 45.0 or extra.position.x >= gap.y + 45.0, "nada nuevo tapa el hueco")
+			for child in game.get_children().slice(before):
+				child.free()
+	manager.arcade.set_difficulty(1)
 
 # Obstáculo quieto con un hueco visible exacto a la derecha de la nave.
 func obstacle(gap: float) -> Node:
@@ -124,7 +143,7 @@ func test_death() -> void:
 	begin()
 	manager.add_points(5, Vector2.ZERO)
 	manager.game_over()
-	check(manager.is_new_best and manager.high_score == 5, "guarda el récord")
+	check(manager.arcade.is_new_best and manager.arcade.high_score() == 5, "guarda el récord")
 
 func test_pause() -> void:
 	begin()

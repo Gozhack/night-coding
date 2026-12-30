@@ -1,7 +1,8 @@
 extends "res://tests/TestCase.gd"
 
 const DT = 1.0 / 60.0
-const SAVE = "user://test_grid.save"
+const Arcade = preload("res://scripts/Arcade.gd")
+const SAVE = "user://test_grid.cfg"
 const LANDSCAPE = Vector2i(15, 7)
 const PORTRAIT = Vector2i(9, 13)
 
@@ -12,8 +13,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(SAVE)
 	await process_frame
 	manager = root.get_node("GridGameManager")
-	manager.save_path = SAVE
-	manager.high_score = 0
+	manager.arcade = Arcade.new("grid-runner", [25, 75, 160], SAVE)
 	game = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
@@ -21,6 +21,7 @@ func _initialize() -> void:
 	check(game.screens.mode == game.screens.Mode.START, "abre en la pantalla de inicio")
 	test_layout()
 	test_controls()
+	test_combo()
 	test_lives()
 	test_pause()
 	test_solvable()
@@ -47,7 +48,7 @@ func test_layout() -> void:
 				check(not tracks.has(game.exit_cell), "ninguna ruta pasa por la salida" + where)
 				check(game.exit_cell != game.start_cell and not game.exit_cell in game.energy, "salida separada" + where)
 				check(game.energy.size() == min(3 + level, 8), "número de celdas" + where)
-				check(game.drones.size() >= min(1 + level, 6), "hay drones (%d)" % game.drones.size() + where)
+				check(game.drones.size() >= min(2 + level, 6), "hay drones (%d)" % game.drones.size() + where)
 
 func calm() -> void:  # nivel sin drones
 	game.start_game()
@@ -103,6 +104,15 @@ func test_controls() -> void:
 	ticks(200)
 	check(game.player.cell.x < game.board.x, "no sale del tablero")
 
+func test_combo() -> void:
+	manager.start_game()
+	check([manager.collect(), manager.collect(), manager.collect()] == [1, 2, 3], "la racha sube los puntos")
+	for i in 4:
+		manager.collect()
+	check(manager.collect() == 5, "la racha llega a 5")
+	manager.tick(10.0)
+	check(manager.collect() == 1, "si tardas, la racha termina")
+
 func hit() -> void:
 	game.drones[0].time = 0.0
 	game.drones[0].tick(0.0)
@@ -122,11 +132,11 @@ func test_lives() -> void:
 	hit()
 	hit()
 	check(game.state == game.State.OVER and game.screens.mode == game.screens.Mode.OVER, "sin vidas, termina")
-	check(manager.is_new_best and manager.high_score == 1, "guarda el récord")
+	check(manager.arcade.is_new_best and manager.arcade.high_score() == 1, "guarda el récord")
 	game.start_game()
 	for i in 3:
 		hit()
-	check(not manager.is_new_best, "terminar con 0 no es récord")
+	check(not manager.arcade.is_new_best, "terminar con 0 no es récord")
 
 func test_pause() -> void:
 	game.start_game()
@@ -140,17 +150,19 @@ func test_pause() -> void:
 # Un buscador de rutas juega niveles completos sin que lo toquen: siempre hay una salida justa.
 func test_solvable() -> void:
 	for board in [LANDSCAPE, PORTRAIT]:
-		for level in [1, 5, 10]:
+		for run in [[0, 5], [1, 1], [1, 5], [1, 10], [2, 1], [2, 10]]:
+			manager.arcade.set_difficulty(run[0])
+			var level = run[1]
 			var wins = 0
-			for i in 8:
+			for i in 6:
 				game.start_game()
 				game.level = level
 				game.build_level(board)
 				game._play()
 				if play_through():
 					wins += 1
-			print("  nivel %d %s: %d de 8 sin un golpe" % [level, board, wins])
-			check(wins == 8, "nivel %d %s siempre tiene solución (%d de 8)" % [level, board, wins])
+			print("  %s nivel %d %s: %d de 6 sin un golpe" % [Arcade.DIFFICULTIES[run[0]], level, board, wins])
+			check(wins == 6, "%s nivel %d %s siempre tiene solución (%d de 6)" % [Arcade.DIFFICULTIES[run[0]], level, board, wins])
 
 func play_through() -> bool:
 	for goal in 12:

@@ -16,11 +16,11 @@ func _initialize() -> void:
 	game.old_save_path = OLD
 	root.add_child(game)
 	await process_frame
-	check(game.best == 2, "el récord viejo contaba la ronda fallada: 3 pasa a 2")
+	check(game.arcade.best[1] == 2, "el récord viejo contaba la ronda fallada: 3 pasa a 2")
 	check(game.screens.mode == game.screens.Mode.START, "abre en la pantalla de inicio")
 
 	# Fallar en la primera ronda no es récord
-	game.best = 0
+	game.arcade.set_difficulty(0)
 	game.start_game()
 	await until(game.State.INPUT)
 	var right = game.sequence[0]
@@ -46,7 +46,7 @@ func _initialize() -> void:
 	await until(game.State.INPUT)
 	touch((game.sequence[0] + 1) % 4)
 	await until(game.State.OVER)
-	check(game.best == 3 and FileAccess.file_exists(SAVE), "récord de 3 rondas completadas")
+	check(game.arcade.best[0] == 3 and FileAccess.file_exists(SAVE), "récord de 3 rondas completadas")
 
 	# Reiniciar a mitad de la muestra no mezcla dos partidas
 	game.start_game()
@@ -55,6 +55,13 @@ func _initialize() -> void:
 	await until(game.State.INPUT)
 	await create_timer(3.0).timeout
 	check(game.sequence.size() == 1 and game.state == game.State.INPUT, "reiniciar cancela la partida anterior")
+
+	# La dificultad cambia el largo inicial
+	for c in [[0, 1], [1, 2], [2, 4]]:
+		game.arcade.set_difficulty(c[0])
+		game.start_game()
+		check(game.sequence.size() == c[1] and game.completed() == 0, "dificultad %d empieza con %d colores" % c)
+	game.arcade.set_difficulty(0)
 
 	# Pausa
 	game.start_game()

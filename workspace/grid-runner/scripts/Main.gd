@@ -14,7 +14,7 @@ const BOARD_LANDSCAPE = Vector2i(15, 7)
 const BOARD_PORTRAIT = Vector2i(9, 13)
 const HIT_DISTANCE = 38.0  # un poco menos de lo que se ve, a favor del jugador
 const TOP_BAR = 108.0
-const HELP = "Eres el círculo AZUL. Recoge todas las celdas AMARILLAS y ve a la salida VERDE.\nNo toques los drones ROJOS: solo se mueven por su línea.\nDesliza el dedo o usa las flechas. Mantén para seguir avanzando."
+const HELP = "Junta las celdas AMARILLAS\ny ve a la salida VERDE\nEsquiva los drones ROJOS\nDesliza o usa flechas. Rápido = racha ×5"
 
 var state = State.IDLE
 var level = 1
@@ -36,7 +36,7 @@ func _ready():
 	player.z_index = 2
 	add_child(player)
 	screens = Screens.new()
-	screens.setup("GRID RUNNER", Color("#38bdf8"), HELP, start_game)
+	screens.setup("GRID RUNNER", Color("#38bdf8"), HELP, start_game, GridGameManager.arcade)
 	add_child(screens)
 	get_viewport().size_changed.connect(_fit_camera)
 	start_cell = _board_for_view() / 2
@@ -81,7 +81,7 @@ func build_level(forced_board: Vector2i = Vector2i.ZERO):
 
 	# Rutas: nunca a menos de 2 casillas de donde apareces, y sin compartir casillas.
 	var busy = {}
-	for i in min(1 + level, 9):
+	for i in clampi(level + GridGameManager.tuning().drones, 1, 10):
 		_add_drone(busy)
 
 	# Salida lejos y fuera de las rutas; celdas en cualquier lugar libre.
@@ -123,7 +123,7 @@ func _add_drone(busy: Dictionary):
 		var drone = Drone.new()
 		drone.z_index = 1
 		add_child(drone)
-		drone.setup(from, to, min(1.6 + level * 0.12, 3.2), randf() * length * 2.0)
+		drone.setup(from, to, min(1.6 + level * 0.12, 2.8) * GridGameManager.tuning().speed, randf() * length * 2.0)
 		drones.append(drone)
 		return
 
@@ -140,6 +140,8 @@ func tick(delta: float):
 	queue_redraw()
 	match state:
 		State.PLAYING:
+			GridGameManager.tick(delta)
+			_update_message()
 			var arrived = player.tick(delta)
 			for drone in drones:
 				drone.tick(delta)
@@ -175,9 +177,8 @@ func _check_hit() -> bool:
 func _after_hit():
 	if GridGameManager.lose_life():
 		state = State.OVER
-		var best = "¡NUEVO RÉCORD!" if GridGameManager.is_new_best else "Récord: %d" % GridGameManager.high_score
-		screens.show_over("SIN VIDAS", Color("#ef4444"),
-			"Celdas recogidas: %d\nLlegaste al nivel %d\n%s" % [GridGameManager.score, level, best])
+		screens.show_over("SIN VIDAS", Color("#ff3355"), "LLEGASTE AL NIVEL %d\n%s" % [
+			level, GridGameManager.arcade.summary(GridGameManager.score)])
 		return
 	for drone in drones:
 		drone.hit = false
@@ -187,7 +188,7 @@ func _after_hit():
 func _arrive():
 	if player.cell in energy:
 		energy.erase(player.cell)
-		GridGameManager.collect()
+		_popup("+%d" % GridGameManager.collect(), player.position)
 		_burst(player.position, Color("#facc15"), 16)
 		if energy.is_empty():
 			AudioManager.play_open()
@@ -204,13 +205,21 @@ func _arrive():
 		screens.message_label.modulate = Color("#22ff88")
 
 func _update_hud():
-	screens.hud_label.text = "NIVEL %d    VIDAS %d    CELDAS %d/%d" % [
-		level, GridGameManager.lives, energy_total - energy.size(), energy_total]
+	screens.hud_label.text = "NIVEL %d  %s  PUNTOS %d" % [
+		level, "♥".repeat(GridGameManager.lives), GridGameManager.score]
+	_update_message()
+
+func _update_message():
 	if energy.is_empty():
 		screens.message_label.text = "¡Salida abierta! Ve al cuadro VERDE"
 		screens.message_label.modulate = Color("#22ff88")
 	else:
-		screens.message_label.text = "Recoge las celdas AMARILLAS"
+		screens.message_label.text = "CELDAS %d/%d" % [energy_total - energy.size(), energy_total]
+		if GridGameManager.combo > 1:
+			var bar = "=".repeat(ceili(6.0 * GridGameManager.combo_left / GridGameManager.tuning().combo_time))
+			screens.message_label.text += "   RACHA ×%d %s" % [GridGameManager.combo, bar]
+		elif level == 1:
+			screens.message_label.text = "RECOGE LAS CELDAS AMARILLAS"
 		screens.message_label.modulate = Color("#facc15")
 
 # ---------- Dibujo ----------
@@ -275,3 +284,17 @@ func _burst(pos: Vector2, color: Color, amount: int):
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.emitting = true
+
+func _popup(text: String, pos: Vector2):
+	var label = Label.new()
+	label.text = text
+	label.add_theme_font_override("font", Screens.FONT)
+	label.add_theme_font_size_override("font_size", 30)
+	label.modulate = Color("#facc15")
+	label.z_index = 4
+	label.position = pos + Vector2(-18, -50)
+	add_child(label)
+	var tween = create_tween()
+	tween.tween_property(label, "position:y", label.position.y - 40.0, 0.6)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.6)
+	tween.tween_callback(label.queue_free)

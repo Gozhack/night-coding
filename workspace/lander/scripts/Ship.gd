@@ -3,7 +3,6 @@ extends CharacterBody2D
 # Nave: física, combustible y dibujo. No sabe nada del nivel ni del HUD: Main le pasa
 # los controles y decide qué significa cada contacto.
 
-const GRAVITY = 100.0
 const THRUST = 250.0
 const LATERAL_SPEED = 150.0
 const FUEL_BURN_RATE = 20.0  # unidades por segundo
@@ -16,6 +15,7 @@ const COLOR_CRASH = Color(1.0, 0.0, 0.0)
 var body_points = PackedVector2Array([Vector2(0, -15), Vector2(10, 10), Vector2(-10, 10)])
 var flame_points = PackedVector2Array([Vector2(-5, 12), Vector2(0, 24), Vector2(5, 12)])
 
+var gravity = 100.0  # según la dificultad
 var max_fuel = 100.0
 var fuel = 100.0
 var is_thrusting = false
@@ -34,7 +34,7 @@ func reset(start: Vector2, fuel_capacity: float) -> void:
 # impacto: move_and_collide no la modifica (move_and_slide sí, y ocultaba los choques).
 func step(delta: float, thrust: bool, lateral: float, world_width: float) -> KinematicCollision2D:
 	is_thrusting = thrust and fuel > 0.0
-	velocity.y += GRAVITY * delta
+	velocity.y += gravity * delta
 	if is_thrusting:
 		velocity.y -= THRUST * delta
 		fuel = max(fuel - FUEL_BURN_RATE * delta, 0.0)

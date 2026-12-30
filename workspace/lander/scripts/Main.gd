@@ -7,8 +7,16 @@ const LandingClassifier = preload("res://scripts/LandingClassifier.gd")
 const TerrainGenerator = preload("res://scripts/TerrainGenerator.gd")
 const AudioManager = preload("res://scripts/AudioManager.gd")
 const Hud = preload("res://scripts/Hud.gd")
+const Arcade = preload("res://scripts/Arcade.gd")
 const Screens = preload("res://scripts/Screens.gd")
-const HELP = "Aterriza despacio en la plataforma VERDE, con la velocidad en verde.\nTeclado: A / D o flechas para moverte, W o espacio para frenar.\nTeléfono: botones en pantalla. Cuida el combustible."
+const HELP = "Baja despacio en la plataforma VERDE\nFrena con W o espacio, muévete con A y D\nEn teléfono usa los botones"
+
+# Por dificultad: naves, gravedad, combustible, ancho de plataforma y velocidad máxima.
+const TUNING = [
+	{"ships": 4, "gravity": 80.0, "fuel": 1.25, "pad": 1.2, "max_speed": 150.0},
+	{"ships": 3, "gravity": 110.0, "fuel": 1.0, "pad": 0.85, "max_speed": 125.0},
+	{"ships": 2, "gravity": 135.0, "fuel": 1.0, "pad": 0.6, "max_speed": 95.0},
+]
 
 enum State { START, PLAYING, LANDED, RESULT }
 
@@ -19,12 +27,13 @@ const RESULT_DELAY = 0.6  # deja ver el choque o el aterrizaje
 const SOFT_LANDING_SPEED = 50.0
 const SOFT_LANDING_BONUS = 500
 
-var save_path = "user://lander_best_score"  # los tests usan otro archivo
+var save_path = Arcade.DEFAULT_PATH  # los tests usan otro archivo
+var arcade
+var ships = 3
+var current_seed = 0
 var state = State.START
 var level = 1
 var total_score = 0
-var high_score = 0
-var is_new_best = false
 var world_size = MIN_WORLD
 var platform_points = PackedVector2Array()
 var landing_result = -1
@@ -44,16 +53,16 @@ var screens: CanvasLayer
 @onready var camera: Camera2D = $Camera2D
 
 func _ready():
+	arcade = Arcade.new("lander", [4000, 10000, 20000], save_path, _legacy_best())
 	audio_manager = AudioManager.new()
 	add_child(audio_manager)
 	hud = Hud.new()
 	add_child(hud)
 	hud.show_play(false)
 	screens = Screens.new()
-	screens.setup("LANDER", Color("#38bdf8"), HELP, start_game)
+	screens.setup("LANDER", Color("#38bdf8"), HELP, start_game, arcade)
 	add_child(screens)
 	get_viewport().size_changed.connect(_fit_camera)
-	load_high_score()
 	build_level()
 
 # ---------- Partida y niveles ----------
@@ -61,8 +70,16 @@ func _ready():
 func start_game():
 	level = 1
 	total_score = 0
-	is_new_best = false
+	arcade.start_run()
+	ships = tuning().ships
 	start_level()
+
+func tuning() -> Dictionary:
+	return TUNING[arcade.difficulty]
+
+# Mismo terreno: lo que aprendiste del choque te sirve.
+func retry_level():
+	start_level(current_seed)
 
 func next_level():
 	level += 1
@@ -77,10 +94,11 @@ func start_level(terrain_seed: int = -1):
 func build_level(terrain_seed: int = -1):
 	if terrain_seed < 0:
 		terrain_seed = randi()
+	current_seed = terrain_seed
 	landing_result = -1
 	world_size = get_viewport_rect().size.clamp(MIN_WORLD, MAX_WORLD)
 
-	var data = TerrainGenerator.new().generate_terrain(terrain_seed, world_size, level)
+	var data = TerrainGenerator.new().generate_terrain(terrain_seed, world_size, level, tuning().pad)
 	var points: PackedVector2Array = data["terrain_points"]
 	platform_points = data["platform_points"]
 	platform_line.points = platform_points
@@ -99,7 +117,8 @@ func build_level(terrain_seed: int = -1):
 	terrain_polygon.polygon = fill
 
 	# ~8% menos combustible por nivel
-	ship.reset(Vector2(world_size.x / 2.0, SPAWN_Y), max(20.0, 100.0 * pow(0.92, level - 1)))
+	ship.gravity = tuning().gravity
+	ship.reset(Vector2(world_size.x / 2.0, SPAWN_Y), max(45.0, 100.0 * pow(0.92, level - 1)) * tuning().fuel)
 	_fit_camera()
 
 func _fit_camera():
@@ -127,7 +146,7 @@ func _physics_process(delta):
 func simulate(delta: float, thrust: bool, lateral: float):
 	var collision = ship.step(delta, thrust, lateral, world_size.x)
 	audio_manager.set_thrust(ship.is_thrusting, 1.0 if ship.is_thrusting else 0.0)
-	hud.update_values(ship, level, total_score, high_score)
+	hud.update_values(ship, level, total_score, arcade.high_score(), ships, tuning().max_speed)
 	if collision:
 		_land(collision)
 
@@ -139,7 +158,7 @@ func _land(collision: KinematicCollision2D):
 		and abs(collision.get_position().y - platform_points[0].y) < 3.0
 	landed_on_platform = on_platform
 	landing_speed = abs(ship.velocity.y)
-	landing_result = LandingClassifier.classify_landing(landing_speed, rad_to_deg(ship.rotation), on_platform)
+	landing_result = LandingClassifier.classify_landing(landing_speed, rad_to_deg(ship.rotation), on_platform, tuning().max_speed)
 
 	var success = landing_result == LandingClassifier.LandingResult.SUCCESS
 	ship.finish(success)
@@ -149,14 +168,14 @@ func _land(collision: KinematicCollision2D):
 		if landing_speed < SOFT_LANDING_SPEED:
 			level_points += SOFT_LANDING_BONUS
 		total_score += level_points
-		if total_score > high_score:
-			high_score = total_score
-			is_new_best = true
-			save_high_score()
+		arcade.submit(total_score)  # cada aterrizaje cuenta aunque salgas
 		audio_manager.play_success()
 	else:
+		ships -= 1
+		if ships == 0:
+			arcade.submit(total_score)
 		audio_manager.play_crash()
-	hud.update_values(ship, level, total_score, high_score)
+	hud.update_values(ship, level, total_score, arcade.high_score(), ships, tuning().max_speed)
 	result_timer = RESULT_DELAY
 	state = State.LANDED
 
@@ -169,15 +188,17 @@ func _show_result_screen():
 			body += "Aterrizaje suave: +%d\n" % SOFT_LANDING_BONUS
 		body += "Total: %d" % total_score
 		screens.show_over("¡ATERRIZASTE!", Color("#22ff88"), body, "SIGUIENTE NIVEL", next_level)
+	elif ships > 0:
+		screens.show_over("CHOQUE", Color("#ff3355"), "%s\nTE QUEDAN %s" % [
+			_crash_reason(), "♥".repeat(ships)], "OTRO INTENTO", retry_level)
 	else:
-		var best = "¡NUEVO RÉCORD!" if is_new_best else "Récord: %d" % high_score
-		screens.show_over("CHOQUE", Color("#ef4444"), "%s\nNivel %d    Puntos: %d\n%s" % [
-			_crash_reason(), level, total_score, best])
+		screens.show_over("SIN NAVES", Color("#ff3355"), "%s\nLLEGASTE AL NIVEL %d\n%s" % [
+			_crash_reason(), level, arcade.summary(total_score)])
 
 func _crash_reason() -> String:
 	if not landed_on_platform:
 		return "Tocaste fuera de la plataforma"
-	return "Ibas a %d px/s; el máximo es %d" % [int(landing_speed), int(LandingClassifier.MAX_SPEED)]
+	return "Ibas a %d px/s; el máximo es %d" % [int(landing_speed), int(tuning().max_speed)]
 
 # ---------- Controles ----------
 
@@ -191,15 +212,6 @@ func _thrust_pressed() -> bool:
 	return Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_SPACE) \
 		or Input.is_action_pressed("ui_up") or hud.is_zone_pressed("thrust")
 
-# ---------- Récord ----------
-
-func load_high_score():
-	if FileAccess.file_exists(save_path):
-		var file = FileAccess.open(save_path, FileAccess.READ)
-		if file:
-			high_score = file.get_32()
-
-func save_high_score():
-	var file = FileAccess.open(save_path, FileAccess.WRITE)
-	if file:
-		file.store_32(high_score)
+func _legacy_best() -> int:
+	var file = FileAccess.open("user://lander_best_score", FileAccess.READ)
+	return file.get_32() if file else 0

@@ -52,7 +52,7 @@ jobs:
 
       - name: Create Landing Page
         run: |
-          cp web-hub/index.html build/web/index.html
+          cp web-hub/* build/web/
           # Add a .nojekyll file to ensure GitHub Pages doesn't ignore files starting with underscores (Godot needs this)
           touch build/web/.nojekyll
 

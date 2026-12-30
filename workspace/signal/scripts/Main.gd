@@ -5,23 +5,31 @@ extends Control
 
 const Screens = preload("res://scripts/Screens.gd")
 const Pad = preload("res://scripts/Pad.gd")
+const Arcade = preload("res://scripts/Arcade.gd")
+
+# Por dificultad: colores al empezar, luz inicial, luz mínima y pausa entre colores.
+const TUNING = [
+	{"start": 1, "on": 0.55, "min": 0.3, "gap": 0.2},
+	{"start": 2, "on": 0.42, "min": 0.2, "gap": 0.14},
+	{"start": 4, "on": 0.3, "min": 0.14, "gap": 0.09},
+]
 
 enum State { MENU, SHOWING, INPUT, REVEAL, OVER }
 
 const COLORS := [Color("#ef4444"), Color("#22c55e"), Color("#3b82f6"), Color("#eab308")]
 const TONES := [330.0, 392.0, 494.0, 587.0]  # un tono por color
 const NAMES := ["ROJO (círculo)", "VERDE (triángulo)", "AZUL (cuadrado)", "AMARILLO (rombo)"]
-const HELP = "Observa la secuencia de colores y repítela tocando los botones.\nCada ronda agrega un color.\nEn computadora también puedes usar las teclas 1, 2, 3 y 4."
+const HELP = "Mira la secuencia y repítela\nCada ronda agrega un color\nToca o usa las teclas 1 a 4"
 const GAP = 20.0
 
-var save_path = "user://signal_rounds.save"
-var old_save_path = "user://signal_best.save"  # contaba también la ronda fallada
+var save_path = Arcade.DEFAULT_PATH  # los tests usan otro archivo
+var arcade
+var old_save_path = "user://signal_best.save"
 
 var pads: Array = []
 var sequence: Array[int] = []
 var input_index: int = 0
 var level: int = 0
-var best: int = 0
 var state: State = State.MENU
 var screens: CanvasLayer
 var _run = 0  # cambia en cada partida: cancela las esperas de la anterior
@@ -32,7 +40,7 @@ var sample_rate: float = 22050.0
 
 func _ready():
 	_setup_audio()
-	_load_best()
+	arcade = Arcade.new("signal", [5, 9, 14], save_path, _legacy_best())
 	for i in COLORS.size():
 		var pad = Pad.new()
 		pad.color = COLORS[i]
@@ -43,7 +51,7 @@ func _ready():
 	resized.connect(_layout)
 	_layout()
 	screens = Screens.new()
-	screens.setup("SIGNAL", Color("#38bdf8"), HELP, start_game)
+	screens.setup("SIGNAL", Color("#38bdf8"), HELP, start_game, arcade)
 	add_child(screens)
 
 func _layout():
@@ -58,16 +66,23 @@ func _layout():
 func start_game():
 	_run += 1
 	sequence.clear()
+	level = 0
+	arcade.start_run()
+	for i in tuning().start - 1:
+		sequence.append(randi() % 4)
 	for pad in pads:
 		pad.flash(0.0)
 	screens.show_play()
 	_next_round()
 
+func tuning() -> Dictionary:
+	return TUNING[arcade.difficulty]
+
 func completed() -> int:
 	return max(level - 1, 0)
 
 func _say(text: String, color: Color):
-	screens.hud_label.text = "RONDA %d    RÉCORD %d" % [level, best]
+	screens.hud_label.text = "RONDA %d  RÉCORD %d" % [level, arcade.high_score()]
 	screens.message_label.text = text
 	screens.message_label.modulate = color
 
@@ -78,18 +93,18 @@ func _wait(seconds: float, run: int) -> bool:
 
 func _next_round():
 	sequence.append(randi() % 4)
-	level = sequence.size()
+	level += 1
 	state = State.SHOWING
 	input_index = 0
 	_say("OBSERVA", Color("#facc15"))
 	var run = _run
 	if not await _wait(0.7, run):
 		return
-	var on_time = maxf(0.22, 0.5 - level * 0.015)
+	var on_time = maxf(tuning().min, tuning().on - level * 0.012)
 	for index in sequence:
 		pads[index].flash(on_time)
 		_play_tone(TONES[index], on_time, 0.25)
-		if not await _wait(on_time + 0.18, run):
+		if not await _wait(on_time + tuning().gap, run):
 			return
 	state = State.INPUT
 	_say_turn()
@@ -131,13 +146,9 @@ func _fail():
 
 func _game_over(right: int):
 	state = State.OVER
-	var is_record = completed() > best
-	if is_record:
-		best = completed()
-		_save_best()
-	screens.show_over("FALLASTE", Color("#ef4444"), "Era %s, paso %d de %d\nRondas completadas: %d\n%s" % [
-		NAMES[right], input_index + 1, sequence.size(), completed(),
-		"¡NUEVO RÉCORD!" if is_record else "Récord: %d" % best])
+	arcade.submit(completed())
+	screens.show_over("FALLASTE", Color("#ff3355"), "ERA %s, PASO %d DE %d\n%s" % [
+		NAMES[right], input_index + 1, sequence.size(), arcade.summary(completed())])
 
 func _unhandled_key_input(event):
 	if event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_4:
@@ -185,19 +196,7 @@ func _play_error():
 		var env = float(frames - i) / float(frames)
 		generator.push_frame(Vector2(randf_range(-0.4, 0.4) * env, randf_range(-0.4, 0.4) * env))
 
-# ---------- Récord ----------
-
-func _save_best():
-	var file = FileAccess.open(save_path, FileAccess.WRITE)
-	if file:
-		file.store_32(best)
-
-func _load_best():
-	var old = not FileAccess.file_exists(save_path)
-	var path = old_save_path if old else save_path
-	if FileAccess.file_exists(path):
-		var file = FileAccess.open(path, FileAccess.READ)
-		if file:
-			best = file.get_32()
-			if old:
-				best = max(best - 1, 0)
+# El récord viejo contaba también la ronda fallada.
+func _legacy_best() -> int:
+	var file = FileAccess.open(old_save_path, FileAccess.READ)
+	return max(file.get_32() - 1, 0) if file else 0
