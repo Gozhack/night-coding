@@ -19,6 +19,7 @@ func _initialize() -> void:
 	check(game.screens.mode == game.screens.Mode.START, "abre en la pantalla de inicio")
 
 	test_drag()
+	test_mouse()
 	test_shield()
 	test_spawner()
 	test_patterns()
@@ -56,6 +57,32 @@ func test_drag() -> void:
 	for i in 200:
 		player._physics_process(1.0 / 60.0)
 	check(player.position.distance_to(Vector2(25, 25)) < 1.0, "no sale de la pantalla")
+
+func test_mouse() -> void:
+	begin()
+	var click = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	finger(click, Vector2(300, 200))
+	check(player.target_position == Vector2(300, 200), "un clic lleva la nave a ese punto")
+	var move = InputEventMouseMotion.new()
+	finger(move, Vector2(500, 300))
+	check(player.target_position == Vector2(300, 200), "sin botón, el cursor no la mueve")
+	move = InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	finger(move, Vector2(500, 300))
+	check(player.target_position == Vector2(500, 300), "con el botón presionado sigue al cursor")
+	click = click.duplicate()
+	click.pressed = false
+	finger(click, Vector2(500, 300))
+	click = click.duplicate()
+	click.pressed = true
+	finger(click, game.screens.pause_button.get_global_rect().get_center())
+	check(player.target_position == Vector2(500, 300), "un clic en PAUSA no mueve la nave")
+	click = click.duplicate()
+	click.pressed = false
+	finger(click, Vector2(500, 300))
+	game.screens.show_play()
 
 func test_shield() -> void:
 	begin()

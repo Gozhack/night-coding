@@ -79,9 +79,16 @@ func _input(event):
 	elif event is InputEventScreenDrag:
 		if event.index == _finger:
 			drag(event.relative)
-	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-			drag(event.relative)
+
+# Ratón: la nave va a donde haces clic y sigue al cursor mientras lo mantienes.
+# Es "unhandled" para que un clic en PAUSA no mueva la nave.
+func _unhandled_input(event):
+	if not enabled or not event is InputEventMouse or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var clicked = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	var held = event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT
+	if clicked or held:
+		target_position = _inside(event.position)
 
 func drag(relative: Vector2):
 	if enabled:

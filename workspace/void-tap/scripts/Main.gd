@@ -3,7 +3,7 @@ extends Node2D
 # Void-Tap: flujo de la partida, efectos y temblor de cámara.
 
 const Screens = preload("res://scripts/Screens.gd")
-const HELP = "Arrastra para mover la nave\nEsquiva lo ROJO, agarra lo CELESTE (+5)\nDORADO = escudo. Rozar da +2"
+const HELP = "Arrastra, haz clic o usa flechas\nEsquiva lo ROJO, agarra lo CELESTE (+5)\nDORADO = escudo. Rozar da +2"
 const DEATH_DELAY = 0.9  # deja ver qué te golpeó
 
 var screens: CanvasLayer
@@ -18,6 +18,7 @@ var _death_timer: float = -1.0
 
 func _ready():
 	background.color = Color("#0a0a0a")
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE  # si no, se queda con los clics
 	VoidGameManager.player_died.connect(_on_player_died)
 	VoidGameManager.score_updated.connect(_on_score_updated)
 	VoidGameManager.level_up.connect(_on_level_up)
