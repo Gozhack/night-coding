@@ -4,16 +4,29 @@ extends Control
 
 signal tapped
 
+const Art = preload("res://scripts/PadArt.gd")
+const FADE = 0.06  # menos que la pausa más corta entre dos destellos (0.09)
+
 var color = Color.WHITE
 var shape = 0  # 0 círculo, 1 triángulo, 2 cuadrado, 3 rombo
 var _lit = 0.0
-var _box = StyleBoxFlat.new()
+var _fade = 0.0  # solo dibujo: el brillo que queda al apagarse
+var _art = {}
 
 func _ready():
-	_box.set_corner_radius_all(22)
+	texture_filter = TEXTURE_FILTER_NEAREST
+	resized.connect(_load_art)
+	_load_art()
+
+# Al empezar y al cambiar el tamaño de la ventana, nunca a media secuencia.
+func _load_art():
+	if size.x >= 1.0:
+		_art = Art.textures(shape, color, size.x)
+	queue_redraw()
 
 func flash(seconds: float):
 	_lit = seconds
+	_fade = 0.0
 	queue_redraw()
 
 func is_lit() -> bool:
@@ -22,6 +35,11 @@ func is_lit() -> bool:
 func _process(delta):
 	if _lit > 0.0:
 		_lit -= delta
+		if _lit <= 0.0:
+			_fade = FADE
+			queue_redraw()
+	elif _fade > 0.0:
+		_fade -= delta
 		queue_redraw()
 
 func _gui_input(event):
@@ -33,17 +51,13 @@ func _gui_input(event):
 		tapped.emit()
 
 func _draw():
-	var lit = is_lit()
-	_box.bg_color = color.lightened(0.6) if lit else color.darkened(0.45)
-	_box.border_color = Color.WHITE if lit else color
-	_box.set_border_width_all(8 if lit else 4)
-	var grow = size.x * 0.03 if lit else 0.0
-	draw_style_box(_box, Rect2(Vector2.ZERO, size).grow(grow))
-	var c = size / 2.0
-	var r = size.x * 0.17
-	var ink = color.darkened(0.6) if lit else Color(1, 1, 1, 0.75)
-	match shape:
-		0: draw_circle(c, r, ink)
-		1: draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)]), ink)
-		2: draw_rect(Rect2(c - Vector2.ONE * r * 0.9, Vector2.ONE * r * 1.8), ink)
-		3: draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 1.2), c + Vector2(r * 1.2, 0), c + Vector2(0, r * 1.2), c + Vector2(-r * 1.2, 0)]), ink)
+	if _art.is_empty():
+		return
+	if not is_lit():
+		_stamp(_art.off, 1.0)
+	if is_lit() or _fade > 0.0:
+		_stamp(_art.on, 1.0 if is_lit() else _fade / FADE)
+
+func _stamp(texture: Texture2D, alpha: float):
+	var area = texture.get_size() * Art.pixel(size.x)
+	draw_texture_rect(texture, Rect2(((size - area) / 2.0).round(), area), false, Color(1, 1, 1, alpha))
