@@ -6,6 +6,9 @@ extends Node2D
 const Screens = preload("res://scripts/Screens.gd")
 const Player = preload("res://scripts/Player.gd")
 const Drone = preload("res://scripts/Drone.gd")
+const Board = preload("res://scripts/Board.gd")
+const Items = preload("res://scripts/Items.gd")
+const Hud = preload("res://scripts/Hud.gd")
 
 enum State { IDLE, PLAYING, HIT, CLEARED, OVER }
 
@@ -25,19 +28,29 @@ var energy: Array[Vector2i] = []
 var energy_total = 0
 var drones: Array = []
 var timer = 0.0
-var clock = 0.0
 
+var board_view: Node2D
+var items: Node2D
 var player: Node2D
+var hud: CanvasLayer
 var screens: CanvasLayer
 @onready var camera: Camera2D = $Camera2D
 
 func _ready():
+	board_view = Board.new()
+	add_child(board_view)
+	items = Items.new()
+	add_child(items)
 	player = Player.new()
 	player.z_index = 2
 	add_child(player)
 	screens = Screens.new()
 	screens.setup("GRID RUNNER", Color("#38bdf8"), HELP, start_game, GridGameManager.arcade)
 	add_child(screens)
+	hud = Hud.new()
+	add_child(hud)
+	hud.visible = screens.hud_label.visible
+	screens.hud_label.visibility_changed.connect(func(): hud.visible = screens.hud_label.visible)
 	get_viewport().size_changed.connect(_fit_camera)
 	start_cell = _board_for_view() / 2
 	build_level()
@@ -102,8 +115,9 @@ func build_level(forced_board: Vector2i = Vector2i.ZERO):
 		if c != exit_cell and energy.all(func(e): return _steps(e, c) >= 2):
 			energy.append(c)
 	energy_total = energy.size()
+	items.build(energy, exit_cell)
+	board_view.build(board, start_cell, level, drones.map(func(d): return [d.from_cell, d.to_cell]))
 	_fit_camera()
-	queue_redraw()
 
 func _add_drone(busy: Dictionary):
 	for attempt in 60:
@@ -136,12 +150,10 @@ func _physics_process(delta):
 	tick(delta)
 
 func tick(delta: float):
-	clock += delta
-	queue_redraw()
 	match state:
 		State.PLAYING:
 			GridGameManager.tick(delta)
-			_update_message()
+			_update_hud()
 			var arrived = player.tick(delta)
 			for drone in drones:
 				drone.tick(delta)
@@ -167,7 +179,7 @@ func _check_hit() -> bool:
 			player.hit = true
 			player.enabled = false
 			player.queue_redraw()
-			_burst(player.position, Color("#ef4444"), 30)
+			_burst(player.position, Color("#ff3355"), 30)
 			AudioManager.play_death()
 			state = State.HIT
 			timer = 0.8
@@ -189,7 +201,7 @@ func _arrive():
 	if player.cell in energy:
 		energy.erase(player.cell)
 		_popup("+%d" % GridGameManager.collect(), player.position)
-		_burst(player.position, Color("#facc15"), 16)
+		_burst(player.position, Color("#ffe14d"), 16)
 		if energy.is_empty():
 			AudioManager.play_open()
 		else:
@@ -200,27 +212,27 @@ func _arrive():
 		timer = 0.7
 		player.enabled = false
 		AudioManager.play_level()
-		_burst(player.position, Color("#22ff88"), 36)
-		screens.message_label.text = "¡NIVEL %d SUPERADO!" % level
-		screens.message_label.modulate = Color("#22ff88")
+		_burst(player.position, Color("#3dff8b"), 36)
+		_update_hud()
 
 func _update_hud():
-	screens.hud_label.text = "NIVEL %d  %s  PUNTOS %d" % [
-		level, "♥".repeat(GridGameManager.lives), GridGameManager.score]
-	_update_message()
-
-func _update_message():
-	if energy.is_empty():
-		screens.message_label.text = "¡Salida abierta! Ve al cuadro VERDE"
-		screens.message_label.modulate = Color("#22ff88")
-	else:
-		screens.message_label.text = "CELDAS %d/%d" % [energy_total - energy.size(), energy_total]
-		if GridGameManager.combo > 1:
-			var bar = "=".repeat(ceili(6.0 * GridGameManager.combo_left / GridGameManager.tuning().combo_time))
-			screens.message_label.text += "   RACHA ×%d %s" % [GridGameManager.combo, bar]
-		elif level == 1:
-			screens.message_label.text = "RECOGE LAS CELDAS AMARILLAS"
-		screens.message_label.modulate = Color("#facc15")
+	var manager = GridGameManager
+	var text = ""  # sin mensaje, el marcador muestra las celdas y la racha
+	var color = Color("#ffe14d")
+	if state == State.CLEARED:
+		text = "¡NIVEL %d SUPERADO!" % level
+		color = Color("#3dff8b")
+	elif energy.is_empty():
+		text = "¡SALIDA ABIERTA!"
+		color = Color("#3dff8b")
+	elif level == 1 and manager.combo < 2:
+		text = "RECOGE LAS CELDAS AMARILLAS"
+	hud.update_values({
+		"level": level, "lives": manager.lives, "max_lives": manager.tuning().lives,
+		"score": manager.score, "best": manager.arcade.high_score(),
+		"energy": energy_total - energy.size(), "energy_total": energy_total,
+		"combo": manager.combo, "combo_left": manager.combo_left / manager.tuning().combo_time,
+	}, text, color)
 
 # ---------- Dibujo ----------
 
@@ -230,41 +242,6 @@ func _fit_camera():
 	var zoom = min((view.x - 24.0) / area.x, (view.y - TOP_BAR - 16.0) / area.y)
 	camera.zoom = Vector2.ONE * zoom
 	camera.position = Vector2(board - Vector2i.ONE) * CELL / 2.0 - Vector2(0, (TOP_BAR - 16.0) / 2.0 / zoom)
-
-func _cell_rect(c: Vector2i, size: float) -> Rect2:
-	return Rect2(Vector2(c) * CELL - Vector2.ONE * size / 2.0, Vector2.ONE * size)
-
-func _draw():
-	var field = Rect2(-Vector2.ONE * CELL / 2.0, Vector2(board) * CELL)
-	draw_rect(field, Color("#0f172a"))
-	for x in range(1, board.x):
-		var px = field.position.x + x * CELL
-		draw_line(Vector2(px, field.position.y), Vector2(px, field.end.y), Color("#26334a"), 1.5)
-	for y in range(1, board.y):
-		var py = field.position.y + y * CELL
-		draw_line(Vector2(field.position.x, py), Vector2(field.end.x, py), Color("#26334a"), 1.5)
-	draw_rect(field.grow(4), Color("#64748b"), false, 8.0)
-
-	draw_rect(_cell_rect(start_cell, 56), Color("#38bdf8", 0.15))
-	for drone in drones:
-		draw_line(Vector2(drone.from_cell) * CELL, Vector2(drone.to_cell) * CELL, Color("#ef4444", 0.35), 6.0)
-		draw_circle(Vector2(drone.from_cell) * CELL, 7.0, Color("#ef4444", 0.5))
-		draw_circle(Vector2(drone.to_cell) * CELL, 7.0, Color("#ef4444", 0.5))
-
-	var open = energy.is_empty()
-	if open:
-		draw_rect(_cell_rect(exit_cell, 54 + sin(clock * 6.0) * 5.0), Color("#22ff88"))
-		draw_rect(_cell_rect(exit_cell, 30), Color("#064e3b"))
-	else:
-		draw_rect(_cell_rect(exit_cell, 52), Color("#22ff88", 0.4), false, 4.0)
-		var c = Vector2(exit_cell) * CELL  # cerrada: tachada
-		draw_line(c - Vector2(16, 16), c + Vector2(16, 16), Color("#22ff88", 0.4), 4.0)
-		draw_line(c - Vector2(16, -16), c + Vector2(16, -16), Color("#22ff88", 0.4), 4.0)
-
-	for e in energy:
-		var c = Vector2(e) * CELL
-		var r = 15.0 + sin(clock * 5.0) * 2.0
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), Color("#facc15"))
 
 func _burst(pos: Vector2, color: Color, amount: int):
 	var p = CPUParticles2D.new()
@@ -290,7 +267,7 @@ func _popup(text: String, pos: Vector2):
 	label.text = text
 	label.add_theme_font_override("font", Screens.FONT)
 	label.add_theme_font_size_override("font_size", 30)
-	label.modulate = Color("#facc15")
+	label.modulate = Color("#ffe14d")
 	label.z_index = 4
 	label.position = pos + Vector2(-18, -50)
 	add_child(label)
