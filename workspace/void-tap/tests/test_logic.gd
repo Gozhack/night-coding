@@ -23,6 +23,7 @@ func _initialize() -> void:
 	test_shield()
 	test_spawner()
 	test_patterns()
+	test_art_ready()
 	await test_hitboxes()
 	await test_near_miss()
 	await test_death()
@@ -127,6 +128,20 @@ func test_patterns() -> void:
 			for child in game.get_children().slice(before):
 				child.free()
 	manager.arcade.set_difficulty(1)
+
+# Con las texturas preparadas en el menú, jugar no crea ninguna.
+func test_art_ready() -> void:
+	var art = game.ObjectArt
+	while art.warm():
+		pass
+	var ready = art.cache.size()
+	for i in 200:
+		var o = game.spawner.obstacle_scene.instantiate()
+		game.add_child(o)
+		for frame in 2:
+			art.obstacle(o._kind, o.size, frame)
+		o.free()
+	check(ready >= 120 and art.cache.size() == ready, "todos los obstáculos tienen su textura lista (%d)" % ready)
 
 # Obstáculo quieto con un hueco visible exacto a la derecha de la nave.
 func obstacle(gap: float) -> Node:

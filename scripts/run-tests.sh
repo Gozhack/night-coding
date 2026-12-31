@@ -34,7 +34,7 @@ test_game() {
 }
 
 # Archivos compartidos: cada juego es un proyecto aparte y lleva su copia.
-for shared in scripts/Screens.gd scripts/Arcade.gd fonts/arcade.ttf tests/TestCase.gd; do
+for shared in scripts/Screens.gd scripts/Arcade.gd scripts/PixelArt.gd fonts/arcade.ttf tests/TestCase.gd; do
   if [ "$(cat workspace/*/"$shared" | wc -c)" -gt 0 ] && [ "$(md5sum workspace/*/"$shared" | cut -d' ' -f1 | sort -u | wc -l)" -eq 1 ]; then
     echo "✓ copias iguales de $shared"
   else
