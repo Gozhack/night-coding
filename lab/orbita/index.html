@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+.lienzo { touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.escenario footer { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 10px 8px; min-height: 64px; user-select: none; -webkit-user-select: none; }
+#aviso { line-height: 1.1; }
+#aviso.mal { color: var(--rojo); }
+#aviso.bien { color: var(--verde); }
+#salir { min-height: 44px; padding: 2px 10px; }
+</style>
+</head>
+<body class="escenario">
+<header><span>NAVES <b id="naves"></b></span><span>TRAMO <b id="tramo"></b></span></header>
+<div class="lienzo" id="zona"><canvas id="espacio" aria-label="Tu nave, los planetas y la estación"></canvas></div>
+<footer><p id="aviso" aria-live="polite"></p><button id="salir">SALIR</button></footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">ÓRBITA</h1>
+  <p id="texto"></p>
+  <p id="repaso" hidden></p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>

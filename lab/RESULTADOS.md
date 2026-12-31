@@ -10,8 +10,12 @@
 | Cascada | Resolver | Jugado. 12 niveles nuevos sin probar | Muestra el primer efecto | Sin ayuda |
 | Taller | Combinar | Jugado. Ajustado después; falta volver a probarlo | Explica las piezas | Se descubren al ponerlas |
 | Colonia | Automatizar | **Sin probar por personas** | Sugiere metas | Rumbo libre |
+| Órbita | Dominar con las manos | **Sin probar por personas** | Línea con la dirección de salida | Sin línea |
+| Sonda | Explorar | **Sin probar por personas** | Dice hacia dónde queda la ruina más cercana | Solo el terreno |
+| Escolta | Anticipar | **Sin probar por personas** | Muestra cómo quedará el turno | Solo los ataques anunciados |
+| Aduana | Descubrir | **Sin probar por personas** | Separa a los que pasaron y a los que no | En el orden en que se probaron |
 
-Todo está en la rama `lab/experimentos`, solo en esta computadora: con commit local, **sin subir ni publicar**.
+Todo está en la rama `lab/experimentos`, solo en esta computadora, **sin subir ni publicar**. Los ocho tienen commit local.
 
 ## Para retomar
 
@@ -41,6 +45,17 @@ Las notas van del 1 al 5 y son promedios de 2 o 3 respuestas. Son de las version
 - **Cascada:** volvió a jugarla unos 11 minutos después de acabar. Falta saber si fue por gusto. El nivel 12 era un salto brusco.
 - **Taller:** la versión explicada recibió mejores notas, pero la otra se jugó después y se perdió. Una Lupa no sirvió en toda una partida y el juego no lo mostraba.
 
+## Dificultad simulada de los cuatro nuevos
+
+Son jugadores simulados con supuestos nuestros, no personas. Sirven para detectar algo roto, no para predecir.
+
+| Prototipo | Atento gana | Torpe gana | Duda principal | Qué ajustar |
+|---|---|---|---|---|
+| Órbita | 98 % en A, 85 % en B (55 % sin buscar cristales) | 1 a 3 % | Depende del pulso: con 80 ms de error gana 21 % | `NAVES` |
+| Sonda | 81 % en A, 72 % en B | 6 % | El simulado ya conoce las pistas del terreno | `SONDAS` |
+| Escolta | 79 % | 30 % | A puede jugarse a tanteo; lo difícil está en el tramo 4 | `CARGA` |
+| Aduana | 76 % | 1 % | El simulado no olvida nada: a una persona le costará más | `PILAS` |
+
 ## Lo que aprendimos al diseñar
 
 - Las cuentas las hace el juego: siempre a la vista cuánto falta y quién aporta.
@@ -63,7 +78,7 @@ Pasa el prototipo que al menos la mitad repita por gusto y cuyo objetivo se enti
 
 ## Notas técnicas
 
-- Pruebas de las reglas: `node lab/pruebas.mjs` (14).
+- Pruebas de las reglas: `node lab/pruebas.mjs` (14) y, en cada juego nuevo, `node lab/<juego>/pruebas.mjs` (Órbita 5, Sonda 7, Escolta 10, Aduana 8).
 - Niveles de Cascada: `node lab/cascada/generar.mjs > /tmp/niveles.js`, revisar y copiar a `lab/cascada/niveles.js`.
 - Las partidas están en `lab/datos/partidas.jsonl`, solo en esta computadora (git las ignora). Para pruebas automáticas, usar una copia de `lab/` y otro puerto.
-- Sin comprobar: sonido y fluidez de Taller y Colonia en un teléfono real.
+- Sin comprobar: sonido y fluidez de Taller, Colonia y los cuatro nuevos en un teléfono real.

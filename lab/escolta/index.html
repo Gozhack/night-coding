@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escolta</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+.escenario header { padding: 5px 10px; }
+.escenario header button { min-height: 44px; padding: 0 10px; }
+.escenario .lienzo { touch-action: none; user-select: none; -webkit-user-select: none; }
+.escenario footer { gap: 5px; padding: 6px 10px 10px; user-select: none; -webkit-user-select: none; }
+.escenario footer > * { width: min(100%, 560px); margin: 0 auto; }
+#aviso { height: 54px; overflow: hidden; display: grid; place-items: center; text-align: center; }
+#pronostico { min-height: 27px; text-align: center; color: var(--tenue); }
+#pronostico.mal { color: var(--rojo); }
+#pronostico.bien { color: var(--verde); }
+.mandos { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
+.mandos button { min-height: 54px; padding: 2px; }
+</style>
+</head>
+<body class="escenario">
+<header><button id="salir">SALIR</button><span>TRAMO <b id="tramo"></b></span><span>CARGA <b id="carga"></b></span></header>
+<div class="lienzo"><canvas id="tablero" aria-label="Tablero: tu nave, el carguero, su ruta y los ataques anunciados"></canvas></div>
+<footer>
+  <div class="estado"><span id="pasos"></span><span id="caidos"></span><span id="salida"></span></div>
+  <p id="aviso" aria-live="polite"></p>
+  <p id="pronostico" aria-live="polite"></p>
+  <div class="mandos"><button id="deshacer">DESHACER</button><button class="principal" id="listo">LISTO</button></div>
+</footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">ESCOLTA</h1>
+  <p id="texto">Lleva el carguero a la salida. No tienes armas: empuja a los enemigos para que se golpeen entre ellos.</p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>
