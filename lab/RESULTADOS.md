@@ -15,19 +15,19 @@
 | Escolta | Anticipar | **Sin probar por personas** | Muestra cómo quedará el turno | Solo los ataques anunciados |
 | Aduana | Descubrir | **Sin probar por personas** | Separa a los que pasaron y a los que no | En el orden en que se probaron |
 
-Todo está en la rama `lab/experimentos`, solo en esta computadora, **sin subir ni publicar**. Los ocho tienen commit local.
+Todo está en la rama `lab/experimentos`. No forma parte del sitio publicado, que sale de `master`. Cómo jugar y cómo está armado: [README.md](README.md).
 
 ## Para retomar
 
 1. Abrir el servidor, si no sigue abierto: `python3 lab/servidor.py`. El teléfono debe estar en el mismo Wi-Fi; el servidor muestra la dirección.
-2. Jugar **Colonia como J2** primero y luego como J1.
+2. Jugar como **J2** los cinco sin probar (Órbita, Sonda, Escolta, Aduana y Colonia) y repetir como J1 los que gusten o se atoren.
 3. Responder:
    - ¿Entendiste qué hacer sin ayuda? ¿Dónde te atoraste?
-   - ¿Hubo un momento en que los robots ya trabajaban solos? ¿Se sintió bien o aburrido?
-   - De los cuatro, ¿cuál abrirías mañana sin que te lo pidan?
+   - En Colonia: ¿hubo un momento en que los robots ya trabajaban solos? ¿Se sintió bien o aburrido?
+   - De los ocho, ¿cuál abrirías mañana sin que te lo pidan?
 4. Si hay ganas: los niveles nuevos de Cascada y otra máquina en Taller.
 
-Después sigue: ajustar Colonia, escribir `GUIA-PRUEBAS.md` (una página), probar con 3 a 6 conocidos y elegir cuál rehacer en Godot.
+Después sigue: ajustar los cinco según las partidas, escribir `GUIA-PRUEBAS.md` (una página), probar con 3 a 6 conocidos y elegir cuál rehacer en Godot.
 
 ## Qué muestran los datos hasta hoy
 

@@ -45,6 +45,7 @@ The workspace is organized to support multiple prototypes and shared logic:
 *   `workspace/void-tap/`: Juego de tapping vertical (proyecto Godot propio: `project.godot`, `scenes/`, `scripts/`).
 *   `workspace/grid-runner/`: Juego de movimiento por grilla (proyecto Godot propio).
 *   `workspace/signal/`: Juego de memoria de colores estilo Simón (proyecto Godot propio).
+*   `lab/`: Laboratorio de prototipos web para probar ideas con jugadores antes de llevarlas a Godot. No se publica con el sitio. Ver `lab/README.md`.
 *   `web-hub/`: Landing/hub con las cards; el CD lo publica junto a los juegos en gh-pages (mismo sitio).
 
 ## 4. Development Workflow
