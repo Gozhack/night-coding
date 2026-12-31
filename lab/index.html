@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+body { display: grid; place-items: start center; padding: 28px 16px; }
+main { width: min(100%, 480px); display: grid; gap: 22px; }
+h1 { font-weight: 400; font-size: 46px; line-height: 1; color: var(--azul); }
+.alias { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border: 0; padding: 0; }
+.alias legend { margin-bottom: 8px; color: var(--tenue); }
+.alias button[aria-pressed=true] { background: var(--amarillo); border-color: var(--amarillo); color: var(--fondo); }
+.juego { display: block; padding: 18px; border: 4px solid var(--borde); background: var(--panel); color: inherit; text-decoration: none; }
+.juego b { display: block; font-weight: 400; font-size: 30px; color: var(--amarillo); }
+</style>
+</head>
+<body>
+<main>
+  <h1>LABORATORIO</h1>
+  <fieldset class="alias"><legend>¿Quién juega?</legend></fieldset>
+  <a class="juego" href="/descenso/"><b>DESCENSO</b>¿Un paso más o subes?</a>
+  <a class="juego" href="/cascada/"><b>CASCADA</b>Una chispa para encenderlo todo</a>
+  <a class="juego" href="/taller/"><b>TALLER</b>Ocho piezas, una máquina</a>
+  <a class="juego" href="/colonia/"><b>COLONIA</b>Que los robots hagan el cohete</a>
+</main>
+<script type="module">
+const grupo = document.querySelector('.alias');
+const elegido = () => localStorage.getItem('lab.jugador') || 'J1';
+for (let n = 1; n <= 8; n++) {
+  const boton = document.createElement('button');
+  boton.textContent = 'J' + n;
+  boton.onclick = () => { localStorage.setItem('lab.jugador', boton.textContent); pintar(); };
+  grupo.append(boton);
+}
+const pintar = () => { for (const b of grupo.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.textContent === elegido())); };
+pintar();
+</script>
+</body>
+</html>

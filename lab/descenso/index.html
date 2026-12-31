@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descenso</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+.estado #riesgo, .ultima { color: var(--rojo); }
+#meta { color: var(--tenue); }
+#meta.alcanza { color: var(--verde); }
+.botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(100%, 640px); margin: auto; }
+.botones button { min-height: 76px; font-size: 24px; line-height: 1.1; }
+#bajar { border-color: var(--rojo); }
+#subir { border-color: var(--verde); }
+</style>
+</head>
+<body class="escenario">
+<header><span>GUARDADOS <b id="guardado">0</b></span><span id="bajada"></span></header>
+<div class="lienzo"><canvas id="cueva" aria-label="Corte de la cueva"></canvas></div>
+<footer>
+  <div class="estado"><span id="lleva" aria-live="polite"></span><span id="riesgo"></span></div>
+  <div class="estado"><span id="meta"></span></div>
+  <div class="botones"><button id="subir">SUBIR Y GUARDAR</button><button id="bajar">BAJAR</button></div>
+</footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">DESCENSO</h1>
+  <p id="texto"></p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>

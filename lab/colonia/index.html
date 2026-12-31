@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colonia</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+.lienzo { position: relative; }
+#salir { position: absolute; top: 8px; left: 8px; min-height: 44px; padding: 2px 10px; }
+#meta { min-height: 27px; text-align: center; color: var(--amarillo); }
+.escenario footer { gap: 5px; padding: 6px 10px 8px; user-select: none; -webkit-user-select: none; }
+.puestos, .mejoras { display: grid; gap: 6px; width: min(100%, 1100px); margin: auto; }
+.mejoras { grid-template-columns: repeat(3, 1fr); }
+.puesto { display: grid; grid-template-columns: minmax(0, 1fr) 46px 28px 46px; gap: 4px; align-items: center; text-align: center; }
+.puesto button { min-height: 60px; padding: 2px; line-height: 1.1; }
+.puesto .trabajo { padding: 2px 6px; text-align: left; border-color: var(--azul); }
+.trabajo b { font-weight: 400; color: var(--amarillo); }
+.trabajo small { display: block; font-size: 20px; white-space: nowrap; }
+.trabajo small.parado { color: var(--rojo); }
+.mejoras button { min-height: 48px; padding: 2px; }
+.mejoras button.lista { opacity: 1; border-color: var(--verde); color: var(--verde); }
+#construir { min-height: 50px; padding: 4px; font-size: 20px; width: min(100%, 1100px); margin: auto; }
+#libres.hay { color: var(--verde); }
+@media (min-width: 700px) { .puestos { grid-template-columns: repeat(3, 1fr); gap: 16px; } }
+</style>
+</head>
+<body class="escenario">
+<header><span>MINERAL <b id="mineral"></b></span><span>METAL <b id="metal"></b></span></header>
+<div class="lienzo"><canvas id="colonia" aria-label="La colonia y su cohete"></canvas><button id="salir">SALIR</button></div>
+<footer>
+  <p id="meta" aria-live="polite"></p>
+  <div class="puestos" id="puestos"></div>
+  <div class="estado"><span id="libres"></span><span id="avance"></span></div>
+  <button id="construir"></button>
+  <div class="estado"><span id="precio"></span></div>
+  <div class="mejoras" id="mejoras"></div>
+</footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">COLONIA</h1>
+  <p id="texto">Construye un cohete y despega. Al principio trabajas a mano; después, que lo hagan tus robots. No hay prisa ni forma de perder.</p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>

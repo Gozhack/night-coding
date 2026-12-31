@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cascada</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+#pista { min-height: 81px; text-align: center; }
+.bien { color: var(--verde); }
+.mal { color: var(--rojo); }
+.botones { width: min(100%, 640px); margin: auto; display: grid; gap: 8px; }
+header button { min-height: 44px; padding: 4px 12px; }
+#encender { min-height: 70px; }
+</style>
+</head>
+<body class="escenario">
+<header><span id="nivel"></span><button id="salir">TERMINAR</button></header>
+<div class="lienzo"><canvas id="tablero" aria-label="Tablero de piezas"></canvas></div>
+<footer>
+  <p id="pista" aria-live="polite"></p>
+  <div class="botones"><button class="principal" id="encender" disabled>ENCENDER</button><button id="saltar" hidden>SALTAR ESTE NIVEL</button></div>
+</footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">CASCADA</h1>
+  <p id="texto">Elige una pieza. Su chispa debe encender todas las demás.</p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>

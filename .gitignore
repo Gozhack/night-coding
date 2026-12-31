@@ -58,3 +58,6 @@ yarn-debug.log*
 yarn-error.log*
 .npm
 PERMISSIONS_REPORT.md
+
+# Resultados de las pruebas con jugadores (lab/): se quedan en esta computadora
+lab/datos/

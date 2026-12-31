@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taller</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comun.css">
+<style>
+#mensaje { min-height: 54px; text-align: center; }
+#mensaje.bien { color: var(--verde); }
+#faltan.alcanza { color: var(--verde); }
+#faltan { color: var(--tenue); }
+.piezas { display: grid; gap: 8px; width: min(100%, 1000px); margin: auto; }
+.piezas button { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 2px 12px; padding: 4px 10px; min-height: 82px; text-align: left; line-height: 1.1; }
+.piezas button[aria-pressed=true] { border-color: var(--amarillo); }
+.piezas canvas { width: 44px; height: 44px; }
+.piezas b { display: block; font-weight: 400; color: var(--amarillo); }
+@media (min-width: 700px) { .piezas { grid-template-columns: repeat(3, 1fr); } .piezas button { min-height: 96px; } #mensaje { min-height: 27px; } }
+</style>
+</head>
+<body class="escenario">
+<header><span>ENERGÍA <b id="energia"></b></span><span id="ronda"></span></header>
+<div class="lienzo"><canvas id="mesa" aria-label="Mesa de tres por tres"></canvas></div>
+<footer>
+  <div class="estado"><span id="da"></span><span id="faltan"></span></div>
+  <p id="mensaje" aria-live="polite"></p>
+  <div class="piezas" id="piezas"></div>
+</footer>
+<div class="velo" id="velo"><div class="tarjeta">
+  <h1 id="titulo">TALLER</h1>
+  <p id="texto"></p>
+  <p id="repaso"></p>
+  <button class="principal" id="jugar">JUGAR</button>
+  <button id="terminar" hidden>TERMINAR</button>
+</div></div>
+<script type="module" src="juego.js"></script>
+</body>
+</html>
