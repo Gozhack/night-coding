@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3 uid="uid://c6yqj2x1wdae7"]
+[gd_scene load_steps=4 format=3 uid="uid://c6yqj2x1wdae7"]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_v4bsr"]
 [ext_resource type="Script" path="res://scripts/Ship.gd" id="2_ship"]
+[ext_resource type="Script" path="res://scripts/Scenery.gd" id="3_scenery"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_v4bsr")
@@ -10,13 +11,8 @@ script = ExtResource("1_v4bsr")
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Terrain"]
 
-[node name="TerrainPolygon" type="Polygon2D" parent="Terrain"]
-color = Color(0.25098, 0.25098, 0.25098, 1)
-
-[node name="PlatformLine" type="Line2D" parent="Terrain"]
-z_index = 1
-width = 8.0
-default_color = Color(0, 1, 0, 1)
+[node name="Scenery" type="Node2D" parent="."]
+script = ExtResource("3_scenery")
 
 [node name="Ship" type="CharacterBody2D" parent="."]
 script = ExtResource("2_ship")

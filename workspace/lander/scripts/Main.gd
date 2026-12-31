@@ -23,6 +23,15 @@ enum State { START, PLAYING, LANDED, RESULT }
 const SPAWN_Y = 70.0
 const MIN_WORLD = Vector2(1152, 648)
 const MAX_WORLD = Vector2(1600, 800)
+# En vertical el mundo es angosto para que la nave se vea grande, y crece con el nivel.
+const TALL_WIDTH = 640.0
+const TALL_WIDTH_STEP = 45.0
+const TALL_WIDTH_MAX = 960.0
+# La gravedad de la dificultad se multiplica por esto: suave al principio, plena después.
+const GRAVITY_START = 0.8
+const GRAVITY_STEP = 0.04
+const GRAVITY_MAX = 1.0
+const MIN_FUEL = 60.0  # con menos, los niveles altos no siempre se podían ganar
 const RESULT_DELAY = 0.6  # deja ver el choque o el aterrizaje
 const SOFT_LANDING_SPEED = 50.0
 const SOFT_LANDING_BONUS = 500
@@ -48,8 +57,7 @@ var screens: CanvasLayer
 
 @onready var ship: CharacterBody2D = $Ship
 @onready var terrain_collision: CollisionPolygon2D = $Terrain/CollisionPolygon2D
-@onready var terrain_polygon: Polygon2D = $Terrain/TerrainPolygon
-@onready var platform_line: Line2D = $Terrain/PlatformLine
+@onready var scenery: Node2D = $Scenery
 @onready var camera: Camera2D = $Camera2D
 
 func _ready():
@@ -96,30 +104,30 @@ func build_level(terrain_seed: int = -1):
 		terrain_seed = randi()
 	current_seed = terrain_seed
 	landing_result = -1
-	world_size = get_viewport_rect().size.clamp(MIN_WORLD, MAX_WORLD)
+	world_size = _level_size()
 
 	var data = TerrainGenerator.new().generate_terrain(terrain_seed, world_size, level, tuning().pad)
 	var points: PackedVector2Array = data["terrain_points"]
 	platform_points = data["platform_points"]
-	platform_line.points = platform_points
 
 	var solid = points.duplicate()
 	solid.append(world_size)
 	solid.append(Vector2(0, world_size.y))
 	terrain_collision.polygon = solid
 
-	# El relleno se prolonga fuera del mundo para que no se vea cortado.
-	var fill = points.duplicate()
-	fill.append(Vector2(world_size.x + 3000, points[-1].y))
-	fill.append(world_size + Vector2(3000, 3000))
-	fill.append(Vector2(-3000, world_size.y + 3000))
-	fill.append(Vector2(-3000, points[0].y))
-	terrain_polygon.polygon = fill
+	scenery.build(points, platform_points, world_size, terrain_seed, level)
 
 	# ~8% menos combustible por nivel
-	ship.gravity = tuning().gravity
-	ship.reset(Vector2(world_size.x / 2.0, SPAWN_Y), max(45.0, 100.0 * pow(0.92, level - 1)) * tuning().fuel)
+	ship.gravity = tuning().gravity * min(GRAVITY_MAX, GRAVITY_START + GRAVITY_STEP * (level - 1))
+	ship.reset(Vector2(world_size.x / 2.0, SPAWN_Y), max(MIN_FUEL, 100.0 * pow(0.92, level - 1)) * tuning().fuel)
 	_fit_camera()
+
+func _level_size() -> Vector2:
+	var view = get_viewport_rect().size
+	var size = view.clamp(MIN_WORLD, MAX_WORLD)
+	if view.y > view.x:
+		size.x = min(TALL_WIDTH_MAX, TALL_WIDTH + TALL_WIDTH_STEP * (level - 1))
+	return size
 
 func _fit_camera():
 	var view = get_viewport_rect().size
@@ -189,8 +197,8 @@ func _show_result_screen():
 		body += "Total: %d" % total_score
 		screens.show_over("¡ATERRIZASTE!", Color("#22ff88"), body, "SIGUIENTE NIVEL", next_level)
 	elif ships > 0:
-		screens.show_over("CHOQUE", Color("#ff3355"), "%s\nTE QUEDAN %s" % [
-			_crash_reason(), "♥".repeat(ships)], "OTRO INTENTO", retry_level)
+		screens.show_over("CHOQUE", Color("#ff3355"), "%s\n%s" % [
+			_crash_reason(), "TE QUEDA 1 NAVE" if ships == 1 else "TE QUEDAN %d NAVES" % ships], "OTRO INTENTO", retry_level)
 	else:
 		screens.show_over("SIN NAVES", Color("#ff3355"), "%s\nLLEGASTE AL NIVEL %d\n%s" % [
 			_crash_reason(), level, arcade.summary(total_score)])

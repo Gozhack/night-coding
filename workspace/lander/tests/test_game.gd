@@ -25,7 +25,8 @@ func _initialize() -> void:
 	await test_terrain_stays_put()
 	await test_free_fall_crashes()
 	await test_pad_speed_limit()
-	await test_every_level_is_winnable()
+	await test_every_level_is_winnable([1, 6, 12])
+	await test_portrait()
 	await test_touch()
 	await test_result_flow()
 	DirAccess.remove_absolute(SAVE)
@@ -71,10 +72,28 @@ func test_pad_speed_limit() -> void:
 		check(game.landing_speed >= c[0], "la velocidad se mide en el impacto, no después")
 
 # Piloto simple: va a la altura de crucero, se coloca sobre la plataforma y baja frenando.
-func test_every_level_is_winnable() -> void:
+func test_portrait() -> void:
+	var before = root.size
+	root.size = Vector2i(390, 844)
+	await process_frame
+	await begin(1, 1)
+	var first_width = game.world_size.x
+	var first_gravity = game.ship.gravity
+	check(first_width == 640.0, "en vertical el nivel 1 es angosto, dio %d" % first_width)
+	await begin(5, 1)
+	check(game.world_size.x > first_width and game.ship.gravity > first_gravity, "los niveles crecen y pesan más")
+	await begin(30, 1)
+	check(game.world_size.x == 960.0, "el ancho tiene tope")
+	await test_every_level_is_winnable([1, 8, 12])
+	root.size = before
+	await process_frame
+	await begin(1, 1)
+	check(game.world_size.x >= 1152.0, "en horizontal no cambia el ancho")
+
+func test_every_level_is_winnable(levels: Array) -> void:
 	for difficulty in 3:
 		game.arcade.set_difficulty(difficulty)
-		for level in [1, 6]:
+		for level in levels:
 			var wins = 0
 			for s in 12:
 				await begin(level, s)
